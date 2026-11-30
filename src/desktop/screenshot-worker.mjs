@@ -58,7 +58,9 @@ function queueEvent(json) {
         connected = true; finishConnection();
         // helper（含重连）每次就绪都重申当前语言：HelperConfig 不跨 helper 进程持久。
         // 经 set_config 的 lang 键透传：随包 dylib 为原包 1.2.2（无 1.3.0 的
-        // sct_set_language 符号），厂商推荐 FFI 宿主直接走 set_config。
+        // sct_set_language 符号），厂商推荐 FFI 宿主走 set_config。宿主语言中
+        // helper 无内置 .qm 的语种（西/法/德）由交付包 helper 同目录 i18n/ 的
+        // screentool-i18n/1 JSON 补齐，helper 启动时自举装载，无需宿主下发目录。
         if (currentLanguage) { try { await call(api.config, handle, JSON.stringify({ lang: currentLanguage })); } catch { /* 失败由 language_changed 事件如实回报 */ } }
       } else if (event.type === 'hello_ack') {
         capabilities = new Set(Array.isArray(event.capabilities) ? event.capabilities : []);

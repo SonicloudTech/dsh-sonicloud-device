@@ -148,6 +148,19 @@ for (const file of machoFiles) {
 }
 await writeFile(join(work, 'vendor-baseline.json'), JSON.stringify(Object.fromEntries(vendorBaseline), null, 2) + '\n');
 await copyFile(builtHelper, helper); await chmod(helper, 0o755);
+// [I18N-3] helper 同目录 i18n/：宿主语言中 helper 无内置 .qm 的语种（西/法/德）
+// 由 screentool-i18n/1 JSON 补齐，helper 启动时自举装载（helper_main 的声明式目录）。
+// 在签名前落位，纳入 CodeResources 封印。
+{
+  const i18nSource = join(native, 'macos-i18n');
+  if (existsSync(i18nSource)) {
+    const i18nTarget = join(dirname(helper), 'i18n');
+    await mkdir(i18nTarget, { recursive: true });
+    const names = (await readdir(i18nSource)).filter(name => name.endsWith('.json'));
+    for (const name of names) await copyFile(join(i18nSource, name), join(i18nTarget, name));
+    console.log(`外部翻译目录已并入：${names.join(', ')}`);
+  }
+}
 
 function rpaths(file) {
   return [...output('/usr/bin/otool', ['-l', file]).matchAll(/cmd LC_RPATH\s+cmdsize \d+\s+path (.+?) \(offset \d+\)/g)].map(match => match[1]);

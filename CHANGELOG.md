@@ -11,7 +11,7 @@
 - Move screenshot settings above Restore Defaults and replace Start Screenshot with Set Shortcut. Restoring defaults also clears this computer's screenshot shortcut without revoking system permissions.
 - Group macOS permission guidance below Restore Defaults with consistent typography, spacing and status indicators. Hide request buttons for granted permissions, retain the existing system authorization flow for missing permissions, and use Check Again consistently.
 - Migrate the macOS screenshot component to the vendor 1.3.0 baseline (helper 1.3.0 with a multilingual capture UI) and replace the shipped macOS archive with a Developer ID rebuild; Windows build inputs and artifacts are unchanged.
-- The screenshot UI now follows the host language (previously fixed to Chinese): delivered when the worker starts and hot-switched on change, with the effective language reported back through language events.
+- The screenshot UI now follows the host language (previously fixed to Chinese): delivered when the worker starts and hot-switched on change, with the effective language reported back through language events; Spanish, French and German are covered by a bundled external translation catalog for languages the helper does not ship built-in.
 
 ### Fixed
 

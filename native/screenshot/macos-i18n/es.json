@@ -1,0 +1,85 @@
+{
+  "format": "screentool-i18n/1",
+  "language": "es",
+  "native_name": "Español",
+  "english_name": "Spanish",
+  "strings": {
+    "FontSizePopup": {
+      "S": "P",
+      "M": "M",
+      "L": "G"
+    },
+    "OcrResultWindow": {
+      "Close": "Cerrar",
+      "Retry": "Reintentar",
+      "Recognition failed": "Reconocimiento fallido",
+      "Copy all": "Copiar todo",
+      "Image text recognition": "Reconocimiento de texto en imagen",
+      "Recognizing…": "Reconociendo…"
+    },
+    "ScreenLabel": {
+      "Save the image": "Guardar imagen",
+      "Save failed": "Error al guardar",
+      "Cannot write file:\n%1": "No se puede escribir el archivo:\n%1",
+      "Accessibility permission": "Permiso de accesibilidad",
+      "\"Auto scroll\" in scroll screenshots requires the Accessibility permission (manual scrolling is not affected).\n\nOpen System Settings → Privacy & Security → Accessibility, click \"+\" to add and check screenhelper.app (path: %1; press Cmd+Shift+G in the dialog and paste the path above to locate it). It takes effect immediately after adding.\n\nOpen System Settings now?": "El «desplazamiento automático» de las capturas desplazables requiere el permiso de accesibilidad (el desplazamiento manual no se ve afectado).\n\nAbra Ajustes del sistema → Privacidad y seguridad → Accesibilidad, pulse «+» para añadir y marcar screenhelper.app (ruta: %1; pulse Cmd+Shift+G en el cuadro de diálogo y pegue la ruta anterior para localizarlo). Surte efecto inmediatamente después de añadirlo.\n\n¿Abrir ahora los Ajustes del sistema?",
+      "Screen recording permission": "Permiso de grabación de pantalla",
+      "Scroll screenshots require the Screen Recording permission, otherwise the captured image will have a black background.\n\nOpen System Settings → Privacy & Security → Screen Recording, click \"+\" to add and check screenhelper.app (path: %1; press Cmd+Shift+G in the dialog and paste the path above to locate it). Restart screenhelper after adding for it to take effect.\n\nOpen System Settings now?": "Las capturas desplazables requieren el permiso de grabación de pantalla; de lo contrario, la imagen capturada tendrá un fondo negro.\n\nAbra Ajustes del sistema → Privacidad y seguridad → Grabación de pantalla, pulse «+» para añadir y marcar screenhelper.app (ruta: %1; pulse Cmd+Shift+G en el cuadro de diálogo y pegue la ruta anterior para localizarlo). Reinicie screenhelper después de añadirlo para que surta efecto.\n\n¿Abrir ahora los Ajustes del sistema?",
+      "Scroll screenshot failed": "Error en la captura desplazable"
+    },
+    "ScreenToolBar": {
+      "OCR": "OCR",
+      "Pen": "Lápiz",
+      "Redo": "Rehacer",
+      "Undo": "Deshacer",
+      "Zoom": "Zoom",
+      "Mosaic label": "Mosaico",
+      "Save Ctrl+S": "Guardar Ctrl+S",
+      "Take a new screenshot": "Nueva captura",
+      "Text label": "Texto",
+      "Rect label": "Rectángulo",
+      "Line label": "Línea",
+      "Translate": "Traducir",
+      "Scroll screenshot": "Captura desplazable",
+      "Arrow label": "Flecha",
+      "Select color": "Elegir color",
+      "Finish edit": "Terminar edición",
+      "Pin on desktop": "Fijar en el escritorio",
+      "Ellipse label": "Elipse",
+      "Cancel edit": "Cancelar edición",
+      "Complete screenshot": "Completar captura",
+      "Exit screenshot": "Salir de la captura",
+      "Color palette": "Paleta de colores"
+    },
+    "StickWidget": {
+      "Copy": "Copiar",
+      "Edit": "Editar",
+      "Save": "Guardar",
+      "Close": "Cerrar",
+      "Zoom percentage:": "Porcentaje de zoom:",
+      "Save failed": "Error al guardar",
+      "Cannot write file:\n%1": "No se puede escribir el archivo:\n%1",
+      "Zoom: %1%": "Zoom: %1%",
+      "Custom…": "Personalizar…",
+      "Set zoom": "Ajustar zoom",
+      "Always on top": "Siempre visible"
+    }
+  },
+  "pixpin": {
+    "Hold to drag toolbar": "Mantener pulsado para arrastrar la barra",
+    "Drag to move": "Arrastrar para mover",
+    "Change Direction": "Cambiar dirección",
+    "Auto Scroll Screenshot": "Captura desplazable automática",
+    "Crop": "Recortar",
+    "Start/Stop": "Iniciar/Detener",
+    "Close": "Cerrar",
+    "Save": "Guardar",
+    "Copy and close": "Copiar y cerrar",
+    "AI Assistant": "Asistente de IA",
+    "Drag Horizontal": "Arrastrar en horizontal",
+    "Drag Vertical": "Arrastrar en vertical",
+    "Auto cropping": "Recorte automático",
+    "Save Image": "Guardar imagen",
+    "PNG Image (*.png);;JPEG Image (*.jpg *.jpeg);;BMP Image (*.bmp);;All Files (*)": "Imagen PNG (*.png);;Imagen JPEG (*.jpg *.jpeg);;Imagen BMP (*.bmp);;Todos los archivos (*)"
+  }
+}
