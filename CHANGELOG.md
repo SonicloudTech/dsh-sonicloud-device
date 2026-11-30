@@ -18,6 +18,7 @@
 - Fix the Dock showing through the macOS capture overlay and Chinese input-method candidates not appearing: the overlay now uses native full screen so the system hides the Dock and candidates and system panels stay visible.
 - Fix macOS scrolling screenshots producing a black stitched result with a region that could not scroll: scrolling capture now leaves native full screen, waits for the Space switch to finish, and then starts the original scrolling session.
 - Fix macOS pinned screenshots hiding when clicking another app or the desktop with no way to bring them back: pin windows no longer hide when the app loses focus, and the always-on-top toggle switches natively in place.
+- Fix the macOS screenshot shortcut worker being registered as an activatable app: it no longer disturbs the host window (the renderer was being killed) and no longer creates a second Dock icon.
 
 ## 0.1.4 - 2026-11-26
 
