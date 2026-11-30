@@ -31,7 +31,7 @@ export class MouseController extends TypertRemoteService {
       sdk: dependencies.sdk ?? new MouseSdk(config.native), ...dependencies, aiConversation: this.aiConversation,
       prepare: () => this.service(), recognize: request => this.recognize(request),
       translate: request => this.translate(request) });
-    this.locale = new HostLocale(locale => this.manager.desktop?.setLocale(locale));
+    this.locale = new HostLocale(locale => this.manager.setLocale(locale));
     ctx.effect(() => () => {
       this.lifetime.abort(); this.providers.clear(); return this.manager.close();
     });

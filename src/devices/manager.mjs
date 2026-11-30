@@ -43,6 +43,11 @@ export class DeviceManager {
     shortcut?.on('change', this.onShortcutChange);
     sdk.on('event', this.onEvent); sdk.on('fault', this.onFault);
   }
+  // 宿主 UI 语言变化：语音浮层与截图组件分别尽力跟随，互不阻断。
+  setLocale(locale) {
+    try { this.desktop?.setLocale?.(locale); } catch { /* 呈现层失败不影响其余跟随 */ }
+    try { this.screenshot?.setLocale?.(locale); } catch { /* 截图组件失败不影响其余跟随 */ }
+  }
   async start() {
     if (this.started) return this.started;
     this.started = (async () => {

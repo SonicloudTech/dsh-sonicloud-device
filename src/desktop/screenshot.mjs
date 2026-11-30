@@ -70,6 +70,17 @@ export class ScreenshotService extends EventEmitter {
     Object.assign(this, { platform, arch, launch, timeoutMs, startTimeoutMs, closeTimeoutMs,
       libraryPath, helperPath, prepareMac, exists });
     this.pending = new Map(); this.sequence = 0;
+    this.locale = undefined; // 宿主 UI 语言：worker（重）启动时下发，运行中热切换
+  }
+
+  // 语言为尽力而为：不拉起未运行的 worker；helper 生效结果经 language_changed 事件回报。
+  setLocale(locale) {
+    if (typeof locale !== 'string' || !/^[a-zA-Z][a-zA-Z-]{1,15}$/.test(locale)) return;
+    this.locale = locale;
+    const child = this.child;
+    if (!this.closed && child?.connected) {
+      try { child.send({ command: 'locale', language: locale }, () => {}); } catch { /* worker 故障走现有监管 */ }
+    }
   }
 
   start() {
@@ -97,8 +108,10 @@ export class ScreenshotService extends EventEmitter {
     if (!this.exists(paths.libraryPath) || !this.exists(paths.helperPath)) throw new Error(msg('error.screenshot'));
     let child;
     try {
+      const forkOptions = { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [], windowsHide: true,
+        env: { ...process.env, ...(this.platform === 'darwin' && this.locale ? { SCREENTOOL_LANG: this.locale } : {}) } };
       child = this.launch(fileURLToPath(new URL('./screenshot-worker.mjs', import.meta.url)),
-        [paths.libraryPath, paths.helperPath], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [], windowsHide: true });
+        [paths.libraryPath, paths.helperPath], forkOptions);
     } catch { throw new Error(msg('error.screenshot')); }
     this.child = child;
     return new Promise((resolve, reject) => {
@@ -115,7 +128,12 @@ export class ScreenshotService extends EventEmitter {
       };
       child.on('message', message => {
         if (this.child !== child || !message || typeof message !== 'object') return;
-        if (message.type === 'ready') { clearTimeout(timer); ready = true; resolve(); }
+        if (message.type === 'ready') {
+          clearTimeout(timer); ready = true; resolve();
+          if (this.locale && !this.closed) {
+            try { child.send({ command: 'locale', language: this.locale }, () => {}); } catch { /* worker 故障走现有监管 */ }
+          }
+        }
         else if (message.type === 'fatal') { fail(msg('error.screenshot')); child.kill(); }
         else if (message.type === 'notice') { if (!this.closed && typeof message.message === 'string') this.emit('notice', message.message); }
         else if (message.type === 'event') { if (!this.closed && message.event && typeof message.event.type === 'string') this.emit('event', message.event); }
