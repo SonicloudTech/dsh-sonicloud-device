@@ -1,0 +1,73 @@
+{
+  "source": {
+    "repository": "screenTool（厂商仓库）test 分支",
+    "commit": "e379887",
+    "tree": "358b36b9908bd0a666e5088ff2ffabdd39fbae0a",
+    "helperVersion": "1.3.0"
+  },
+  "patches": [
+    "mac-clang-compat.patch",
+    "hide-cloud-actions.patch",
+    "mac-permissions.patch",
+    "mac-ui-focus.patch",
+    "mac-color-panel.patch"
+  ],
+  "files": [
+    {
+      "path": "CMakeLists.txt",
+      "sha256": "d8dd98a68ae058cc97d84bdca8ce9738b9310cf0cde30e8add44759b704d1628"
+    },
+    {
+      "path": "core/graphics_item.cpp",
+      "sha256": "88398ab66933ca2c1ea2ab0c2d33f6fada1f33db6f42b3e6bffc9d68d340f4e4"
+    },
+    {
+      "path": "core/language_manager.cpp",
+      "sha256": "b6378590db9b283acdd95752a0194e9c62632251162ad93bb7607924f44b9c4f"
+    },
+    {
+      "path": "core/mac_native.h",
+      "sha256": "87c515bdce1ff035a51ed74f13e0ac2c488e75a1e55df797a14c04e760103927"
+    },
+    {
+      "path": "core/mac_window_level.mm",
+      "sha256": "8f63a21c8bb0d40002a309fd59652a38d9fe2ca59cd1280e55cb049bc3be0e3e"
+    },
+    {
+      "path": "core/popup_font_size.cpp",
+      "sha256": "1001290834264ac939884291767ec7454c3e551483f49479808ef9ba68aed8f2"
+    },
+    {
+      "path": "core/popup_pen_width.cpp",
+      "sha256": "a6604dc362cb136a3434a84270214af69a94590c0bf821d447f2b8a5c6eef5df"
+    },
+    {
+      "path": "core/screen_label.cpp",
+      "sha256": "ebc3fa1dc49c60eed49219d5431e8d5f663d8d7ce4f5f83058e60af3d92ebacf"
+    },
+    {
+      "path": "core/screen_label.h",
+      "sha256": "ba779d394f85b761ad0057142d46351b5abd6461fb9e966a986bb72992f823c8"
+    },
+    {
+      "path": "core/screen_tool_bar.cpp",
+      "sha256": "0b7553a9100bb4e3766328c8188c4900cd1b5aff5488f0488765e9350893a2fa"
+    },
+    {
+      "path": "core/tools/text_tool.cpp",
+      "sha256": "870788fe052b5d310e878a62d005299383715014d4e8a323f558e6ea1d8687d3"
+    },
+    {
+      "path": "core/zoom_popup.cpp",
+      "sha256": "22424a1d385a2810a64e8ba42be39dc81c5c7927ea5852b5536a7f389f91a81f"
+    },
+    {
+      "path": "ipc/helper_gateway.cpp",
+      "sha256": "c7452c34406a65f815bc81011c2227fd28e8fccc9fb19a26094487c3ab3ba7b0"
+    },
+    {
+      "path": "ipc/helper_gateway.h",
+      "sha256": "da8fceba0525d73b35b94f25d7429a986bd13686ea99a1fa348a4d64936457d3"
+    }
+  ]
+}

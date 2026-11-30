@@ -1,0 +1,14 @@
+diff --git a/core/language_manager.cpp b/core/language_manager.cpp
+--- a/core/language_manager.cpp
++++ b/core/language_manager.cpp
+@@ -354,7 +354,9 @@ QStringList LanguageManager::loadExternal(const QString& dir)
+ 
+ const ExternalCatalog* LanguageManager::externalCatalog(const QString& code) const
+ {
+-    return m_external.contains(code) ? &m_external.value(code) : nullptr;
++    // QHash::value() 返回副本，对临时对象取地址是悬垂指针；clang 17 起直接报错。
++    const auto it = m_external.constFind(code);
++    return it != m_external.cend() ? &it.value() : nullptr;
+ }
+ 
+ QString LanguageManager::catalogSource() const

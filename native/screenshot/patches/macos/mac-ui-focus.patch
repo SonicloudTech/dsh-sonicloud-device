@@ -1,0 +1,601 @@
+diff --git a/core/graphics_item.cpp b/core/graphics_item.cpp
+--- a/core/graphics_item.cpp
++++ b/core/graphics_item.cpp
+@@ -711,12 +711,12 @@ QVariant TextItem::inputMethodQuery(Qt::InputMethodQuery query) const
+     QWidget *canvas = qobject_cast<QWidget*>(parent());
+     switch (query) {
+         case Qt::ImCursorRectangle: {
+-            QRectF cursorRect = m_cursorRect;
+-            if (canvas && !cursorRect.isNull()) {
+-                QPoint globalPos = canvas->mapToGlobal(cursorRect.topLeft().toPoint());
+-                return QRect(globalPos, cursorRect.size().toSize());
+-            }
+-            return cursorRect.toRect();
++            // [IME-CURSOR-RECT] Qt 约定 ImCursorRectangle 为“窗口坐标”：Cocoa 平台据此
++            // 再 mapToGlobal 得到候选窗锚点。m_cursorRect 本就是画布坐标（文字项直接画在
++            // 蒙层/贴图画布上），此前再做一次 mapToGlobal 等于把窗口位置叠加了两遍，
++            // 窗口不在屏幕原点时候选窗被推出屏幕（2026-11-30 实测：截图时看不到候选词）。
++            Q_UNUSED(canvas);
++            return m_cursorRect.toRect();
+         }
+         case Qt::ImCursorPosition:
+             return m_cursorPosition;
+diff --git a/core/mac_native.h b/core/mac_native.h
+--- a/core/mac_native.h
++++ b/core/mac_native.h
+@@ -4,10 +4,24 @@
+ //（core/mac_window_level.mm，CMake if(APPLE) 守卫），非 mac 平台无此符号；
+ // 调用点必须以 #ifdef Q_OS_MAC 包裹形成双重守卫。
+ #ifdef Q_OS_MAC
++#include <functional>
+ class QWidget;
+ // 将 QWidget 的原生 NSWindow 提到 NSStatusWindowLevel（盖住 Dock），
+ // 并禁止失焦自动隐藏；窗口须已创建（winId() 非 0），无效入参静默忽略
+ void macSetWindowLevelAboveDock(QWidget* w);
++// [MAC-NATIVE-FULLSCREEN] 窗口当前是否处于 macOS 原生全屏（独占一个 Space）。
++bool macIsNativeFullscreen(QWidget* w);
++// 已在盖住 Dock 的层级上则不动，否则抬回并返回 true（会话期间纠偏用）
++bool macEnsureWindowLevelAboveDock(QWidget* w);
++// [MAC-NATIVE-FULLSCREEN] 退出原生全屏（未处于全屏则什么都不做）。退出是异步的空间切换：
++// onExited 在系统确认退出完成（NSWindowDidExitFullScreenNotification）后调用一次，
++// 等待超过 timeoutMs 仍未确认（如退出失败）也会调用，避免调用方悬挂。等待对象挂在窗口
++// 所属控件上，控件销毁则通知作废、onExited 不再被调用。
++// onSpaceReady：空间切换完成（蒙层回到桌面 Space、不再是全屏）时调用一次；
++// onFinalized：系统收尾（NSWindowDidExitFullScreen 或超时兜底）后调用一次，用于
++// 重设层级与补执行等待期间被推迟的关闭
++void macLeaveNativeFullscreen(QWidget* w, int timeoutMs, std::function<void()> onSpaceReady,
++                              std::function<void()> onFinalized);
+ // [MAC-SCROLL-OVERLAY] 读原生层级（无效入参/窗未创建返回 -1）；恢复用
+ int macGetWindowLevel(QWidget* w);
+ // 设置原生层级；level<0 静默忽略（配合 macGetWindowLevel 的 -1 哨兵免判）
+diff --git a/core/mac_window_level.mm b/core/mac_window_level.mm
+--- a/core/mac_window_level.mm
++++ b/core/mac_window_level.mm
+@@ -1,6 +1,10 @@
+ #import <AppKit/AppKit.h>
++#import <QGuiApplication>
+ #include <QWidget>
+ #include <QDateTime> // [RECAPTURE-CLEAN-SNAP] 等待轮询的时限
++#include <QTimer>
++#include <QElapsedTimer>
++#include "mac_native.h"
+ 
+ // [MAC-DOCK-LEVEL] macOS 窗口层级提升：截图蒙层/选区框需要盖住程序坞。
+ // Qt 的 WindowStaysOnTopHint 只到 floating 层，仍低于 Dock（kCGDockWindowLevel=20），
+@@ -24,6 +28,133 @@ void macSetWindowLevelAboveDock(QWidget* w)
+     [win setHidesOnDeactivate:NO]; // 截图会话中切焦点（如点授权弹窗）不收起蒙层
+ }
+ 
++bool macIsNativeFullscreen(QWidget* w)
++{
++    if (!w || w->winId() == 0)
++        return false;
++    NSView* view = reinterpret_cast<NSView*>(w->winId());
++    NSWindow* win = view ? [view window] : nil;
++    return win && (win.styleMask & NSWindowStyleMaskFullScreen);
++}
++
++// [MAC-NATIVE-FULLSCREEN] 窗口当前不在盖住 Dock 的层级时抬回（Qt 在退出全屏完成时会把
++// 层级重置回默认值，且可能远晚于空间切换发生；会话期间周期调用纠偏）。已在层级上则不动
++bool macEnsureWindowLevelAboveDock(QWidget* w)
++{
++    if (!w || w->winId() == 0)
++        return false;
++    NSView* view = reinterpret_cast<NSView*>(w->winId());
++    NSWindow* win = view ? [view window] : nil;
++    if (!win || [win level] >= NSStatusWindowLevel)
++        return false;
++    macSetWindowLevelAboveDock(w);
++    return true;
++}
++
++// [MAC-NATIVE-FULLSCREEN] 跟随原生全屏退出的两个阶段，挂在所属控件之下（控件销毁即注销）。
++// 事实依据（2026-11-30 实测）：空间切换 ~800ms 即完成（styleMask 清零、回到活动 Space），
++// 但 NSWindowDidExitFullScreenNotification 可能数秒后才送达——AppKit 的退出收尾被推迟，
++// 且收尾阶段会重建 NSWindow。故两个信号分开：
++//   spaceReady：轮询真实状态（非全屏 + 回到活动空间）为准，通知命中时也触发
++//   finalized：通知或超时兜底（收尾完成；失败则还原预抬升的层级）
++class NativeFullscreenExitWatcher : public QObject
++{
++public:
++    using Callback = std::function<void()>;
++    NativeFullscreenExitWatcher(QWidget* owner, int previousLevel, int timeoutMs,
++                                Callback onSpaceReady, Callback onFinalized)
++        : QObject(owner), m_widget(owner), m_previousLevel(previousLevel),
++          m_onSpaceReady(std::move(onSpaceReady)), m_onFinalized(std::move(onFinalized))
++    {
++        m_clock.start();
++        // 不按 NSWindow 对象过滤：收尾阶段 AppKit 会换窗口对象，只认控件当前窗口的状态
++        m_observer = [[NSNotificationCenter defaultCenter]
++            addObserverForName:NSWindowDidExitFullScreenNotification object:nil queue:nil
++            usingBlock:^(NSNotification *) {
++                checkSpaceReady("notification");
++                if (!macIsNativeFullscreen(m_widget))
++                    emitFinalized("notification");
++            }];
++        m_poll = new QTimer(this);
++        m_poll->setInterval(50);
++        connect(m_poll, &QTimer::timeout, this, [this] { checkSpaceReady("poll"); });
++        m_poll->start();
++        QTimer::singleShot(timeoutMs, this, [this] {
++            checkSpaceReady("timeout");
++            emitFinalized("timeout");
++        });
++    }
++    ~NativeFullscreenExitWatcher() override
++    {
++        if (m_observer)
++            [[NSNotificationCenter defaultCenter] removeObserver:m_observer];
++    }
++
++private:
++    void checkSpaceReady(const char* via)
++    {
++        if (m_readyFired)
++            return;
++        if (macIsNativeFullscreen(m_widget))
++            return;
++        NSWindow *win = [reinterpret_cast<NSView *>(m_widget->winId()) window];
++        if (win && !win.isOnActiveSpace)
++            return; // 空间切换动画未完成
++        m_readyFired = true;
++        if (m_poll)
++            m_poll->stop();
++        qInfo() << "[MAC-NATIVE-FULLSCREEN] space ready via" << via << "elapsedMs=" << m_clock.elapsed();
++        if (m_onSpaceReady)
++            m_onSpaceReady();
++    }
++    void emitFinalized(const char* via)
++    {
++        if (m_finalizedFired)
++            return;
++        m_finalizedFired = true;
++        if (m_poll)
++            m_poll->stop();
++        if (m_observer)
++        {
++            [[NSNotificationCenter defaultCenter] removeObserver:m_observer];
++            m_observer = nil;
++        }
++        qInfo() << "[MAC-NATIVE-FULLSCREEN] exit finalized via" << via << "elapsedMs=" << m_clock.elapsed()
++                << "stillFullScreen=" << macIsNativeFullscreen(m_widget);
++        // 退出失败（仍在全屏）：还原进入前抬过的层级，不让蒙层带着盖住 Dock 的层级
++        // 留在全屏里（那会盖住输入法候选窗）
++        if (macIsNativeFullscreen(m_widget))
++            macSetWindowLevel(m_widget, m_previousLevel);
++        if (m_onFinalized)
++            m_onFinalized();
++    }
++
++    QWidget* m_widget;
++    int m_previousLevel;
++    Callback m_onSpaceReady;
++    Callback m_onFinalized;
++    QTimer *m_poll = nullptr;
++    QElapsedTimer m_clock;
++    id m_observer = nil;
++    bool m_readyFired = false;
++    bool m_finalizedFired = false;
++};
++
++void macLeaveNativeFullscreen(QWidget* w, int timeoutMs, std::function<void()> onSpaceReady,
++                              std::function<void()> onFinalized)
++{
++    if (!macIsNativeFullscreen(w))
++        return;
++    NSView* view = reinterpret_cast<NSView*>(w->winId());
++    NSWindow* win = [view window];
++    // 切回桌面的动画里蒙层已回到桌面 Space，须先于切换抬到盖住 Dock 的层级，动画中
++    // Dock 不露出。收尾时 Qt 会把层级重置回默认值，由调用方在 onFinalized 后再抬一次
++    const int previousLevel = static_cast<int>([win level]);
++    macSetWindowLevelAboveDock(w);
++    new NativeFullscreenExitWatcher(w, previousLevel, timeoutMs, std::move(onSpaceReady), std::move(onFinalized));
++    [win toggleFullScreen:nil];
++}
++
+ // [MAC-SCROLL-OVERLAY] 滚动会话窗层级干预的读取/恢复：置顶会话窗到蒙层之上
+ // 前记录其原生层级，会话结束后降回——否则 closeInstance 漏销毁的 PixPin 窗
+ // 带着 above-dock 层级 + 恢复的不透明度残留屏幕顶层，遮挡下一次截图
+@@ -89,6 +220,7 @@ void macActivateApp(void)
+ // 超时返回 false（尽最大努力照抓）
+ #include <unistd.h>
+ #include <QApplication>
++#include <QTimer>
+ 
+ bool macWaitWindowsGone(int timeoutMs)
+ {
+diff --git a/core/popup_font_size.cpp b/core/popup_font_size.cpp
+--- a/core/popup_font_size.cpp
++++ b/core/popup_font_size.cpp
+@@ -6,10 +6,22 @@
+ #include <QPainter>
+ #include <QPainterPath>
+ 
++#ifdef Q_OS_MAC
++#include "mac_native.h"
++#endif
++
+ FontSizePopup::FontSizePopup(QWidget *parent)
+     : QWidget(parent)
+ {
++    #ifdef Q_OS_MAC
++    // [MAC-TOOL-NOFOCUS] 对齐 Windows 平台插件对 Qt::Tool 的行为（显示带 SWP_NOACTIVATE，
++    // 不取键盘焦点）。Cocoa 平台插件显示 Tool 面板时默认 makeKeyAndOrderFront，会让弹窗
++    // 成为键窗口，之后落在蒙层上的按键全部被发往弹窗并丢弃（2026-11-30 实测定位）。
++    // WindowDoesNotAcceptFocus 使 Cocoa 插件拒绝其成为键窗口/第一响应者。
++    setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
++#else
+     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
++#endif
+     setAttribute(Qt::WA_TranslucentBackground);//设置背景透明，隐藏直角边框
+     setFixedHeight(36);
+ 
+@@ -84,6 +96,9 @@ void FontSizePopup::showAtButton(QPushButton *btn)
+     move(pos);
+     updateButtons();
+     show();
++#ifdef Q_OS_MAC
++    macSetWindowLevelAboveDock(this);
++#endif
+     UiAnimator::fadeIn(this); // [M4] 出现淡入
+ }
+ 
+diff --git a/core/popup_pen_width.cpp b/core/popup_pen_width.cpp
+--- a/core/popup_pen_width.cpp
++++ b/core/popup_pen_width.cpp
+@@ -7,6 +7,10 @@
+ #include <QPainter>
+ #include <QPainterPath>
+ 
++#ifdef Q_OS_MAC
++#include "mac_native.h"
++#endif
++
+ namespace {
+ // [M4] 圆点程序化生成：随主题 token 变色（暗色主题灰点自动适配），且按当前
+ // devicePixelRatio 出图（高分屏清晰，替代原 qss image:url 的 24px 固定位图）
+@@ -29,7 +33,15 @@ QPixmap makeDot(int diameter, const QColor& color)
+ PenWidthPopup::PenWidthPopup(QWidget *parent)
+     : QWidget(parent)
+ {
++    #ifdef Q_OS_MAC
++    // [MAC-TOOL-NOFOCUS] 对齐 Windows 平台插件对 Qt::Tool 的行为（显示带 SWP_NOACTIVATE，
++    // 不取键盘焦点）。Cocoa 平台插件显示 Tool 面板时默认 makeKeyAndOrderFront，会让弹窗
++    // 成为键窗口，之后落在蒙层上的按键全部被发往弹窗并丢弃（2026-11-30 实测定位）。
++    // WindowDoesNotAcceptFocus 使 Cocoa 插件拒绝其成为键窗口/第一响应者。
++    setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
++#else
+     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
++#endif
+     setAttribute(Qt::WA_TranslucentBackground);
+     setFixedHeight(36);
+ 
+@@ -129,6 +141,9 @@ void PenWidthPopup::showAtButton(QPushButton *btn)
+     updateButtons();
+     move(pos);
+     show();
++#ifdef Q_OS_MAC
++    macSetWindowLevelAboveDock(this);
++#endif
+     UiAnimator::fadeIn(this); // [M4] 出现淡入
+ }
+ 
+diff --git a/core/screen_label.cpp b/core/screen_label.cpp
+--- a/core/screen_label.cpp
++++ b/core/screen_label.cpp
+@@ -75,6 +75,8 @@ ScreenLabel::ScreenLabel(QWidget *parent)
+     m_pScreenToolBar->setVisible(false);
+     m_pScreenToolBar->setWindowFlags(Qt::Widget);
+     m_pScreenToolBar->setAttribute(Qt::WA_StyledBackground);
++    // QLabel 默认不可聚焦。文字标注依赖 ScreenLabel 接收键盘和 IME 事件。
++    setFocusPolicy(Qt::StrongFocus);
+ 
+     mCoverMap = QPixmap(1920, 1080);
+     mCoverMap.fill(ThemeManager::instance().t().overlay); // [M4] 蒙层色 token 化
+@@ -145,6 +147,10 @@ void ScreenLabel::showScreen()
+     // "无掩膜"，整窗被裁剪 → 蒙层不可见且点击穿透（2026-11-19 本机实测：
+     // 常规截图会话蒙层消失、蒙层窗仍在窗口服务器）。clearMask 是移除掩膜
+     // 恢复整窗的正规语义
++    // [MAC-NATIVE-FULLSCREEN] 等待退出全屏期间又发起了新截图：旧的滚动截图/关闭请求作废
++    m_scrollResumeAfterNativeFsExit = false;
++    m_scrollNativeFsExitPending = false;
++    m_scrollCloseAfterNativeFsExit = false;
+ #endif
+     QScreen* screen = QGuiApplication::screenAt(QCursor::pos());
+     if (!screen) {
+@@ -198,13 +204,10 @@ void ScreenLabel::showScreen()
+     // FullScreen/Maximized 态与贴图编辑会话的 flag 重建交织，偶发以"带标题栏
+     // 的普通窗口"形态显示且不覆盖屏幕。先归一 flag+清态，再钉定目标屏后全屏
+ #ifdef Q_OS_MAC
+-    // [MAC-SPACE] Qt 的 showFullScreen 在 macOS 是 native 全屏（切独立
+-    // Space）：蒙层一显示，用户全部窗口留在原 Space、系统切入黑背景的
+-    // 全屏 Space，随后蒙层 hide 也不切回——PixPin 拼接帧全黑、滚轮注入
+-    // 无目标、真实窗口从 CGWindowList 消失（2026-09-20 实证：三时序快照
+-    // 109→109→0，winlist 中 Chrome 消失）。截图蒙层的诉求是"盖满一块屏"
+-    // 而非"独占一个 Space"：改为无边框置顶普通窗 + 手动几何，零 Space
+-    // 切换。
++    // [MAC-NATIVE-FULLSCREEN] 原生全屏取代了厂商回避全屏的无边框置顶窗方案（原
++    // [MAC-SPACE] 的顾虑——全屏空间里其它窗口不可见、PixPin 拼接全黑——由滚动截图
++    // 入口先退出全屏解决，见 onScrollCaptureTriggered）。Frameless 保留：全屏窗无
++    // 标题栏，几何钉满屏。
+     setWindowFlags(m_captureFlags | Qt::FramelessWindowHint);
+ #else
+     setWindowFlags(m_captureFlags);
+@@ -215,10 +218,11 @@ void ScreenLabel::showScreen()
+         wh->setScreen(screen);     // 蒙层钉定到光标所在屏（多屏防错屏）
+     setGeometry(screen->geometry());
+ #ifdef Q_OS_MAC
+-    // [MAC-DOCK-LEVEL] 蒙层原生层级提到 Dock 之上（Qt StaysOnTop 不够高，
+-    // 截图时 Dock 浮在蒙层上；见 core/mac_window_level.mm）
+-    macSetWindowLevelAboveDock(this);
+-    showNormal();
++    // [MAC-NATIVE-FULLSCREEN] 全屏空间里系统自动隐藏 Dock，蒙层无需抬层级，停留在
++    // StaysOnTop 的默认层级——低于输入法候选窗（20）与系统面板，候选词/调色盘天然
++    // 可见（2026-11-30 定论：候选窗与 Dock 同为 20 层，蒙层盖 Dock 必盖候选窗，调
++    // 层级无解）。代价是进入/退出各一次空间切换动画。
++    showFullScreen();
+ #else
+     this->showFullScreen();
+ #endif
+@@ -323,6 +327,22 @@ void ScreenLabel::updateUiLanguage()
+ #endif
+ }
+ 
++#if defined(Q_OS_MAC) && defined(ENABLE_PIXPIN_SCROLL_CAPTURE)
++void ScreenLabel::closeEvent(QCloseEvent *event)
++{
++    if (m_scrollNativeFsExitPending)
++    {
++        // [MAC-NATIVE-FULLSCREEN] 原生全屏退出切换进行中：此刻 orderOut 会被 AppKit
++        // 在收尾时“复活”成残留整屏窗（挡住桌面，污染下一次会话）。推迟到收尾完成
++        // （onScrollCaptureTriggered 的 onFinalized 回调补执行）
++        event->ignore();
++        m_scrollCloseAfterNativeFsExit = true;
++        return;
++    }
++    QLabel::closeEvent(event);
++}
++#endif
++
+ void ScreenLabel::changeEvent(QEvent *event)
+ {
+     // [I18N-2] 语言热切换（LanguageChange 随翻译器装卸投递给全部顶层窗）：
+@@ -330,6 +350,16 @@ void ScreenLabel::changeEvent(QEvent *event)
+     // （工具条为子部件形态时不直接收到本事件，经由本类转发）
+     if (event->type() == QEvent::LanguageChange)
+         updateUiLanguage();
++#if defined(Q_OS_MAC) && defined(ENABLE_PIXPIN_SCROLL_CAPTURE)
++    if (event->type() == QEvent::WindowStateChange)
++    {
++        // [MAC-NATIVE-FULLSCREEN] 滚动会话期间/退出等待期 Qt 同步窗口状态（收尾迟到）时
++        // 会把层级重置为默认值，随即纠偏回盖住 Dock 的层级，不等下一轮 tick（150ms）
++        if (capturing_ && !(windowState() & Qt::WindowFullScreen)
++            && (m_scrollUITranslucent || m_scrollNativeFsExitPending))
++            macSetWindowLevelAboveDock(this);
++    }
++#endif
+     QLabel::changeEvent(event);
+ }
+ 
+@@ -614,6 +644,8 @@ void ScreenLabel::mousePressEvent(QMouseEvent *e)
+     // 重新框选/结束会话
+     if (m_scrollUITranslucent && capturing_) return;
+ #endif
++    if (e->button() == Qt::LeftButton)
++        setFocus(Qt::MouseFocusReason);
+     // 工具条命中判断用 widget 坐标（贴图模式下 e->pos() 会被换算成 doc 坐标）
+     const QPoint widgetPos = e->pos();
+     // [JT-FIX use-after-scope 2026-09-15] te 原声明在下方 if 块内，块结束时已析构，
+@@ -1304,8 +1336,15 @@ void ScreenLabel::setToolBarWindowMode(bool topLevel)
+             return; // 已是编辑形态
+         m_pScreenToolBar->hide();
+         m_pScreenToolBar->setParent(nullptr);
++#ifdef Q_OS_MAC
++        // [MAC-TOOL-NOFOCUS] 同字号/笔宽/缩放弹窗：贴图编辑时工具条是 Qt::Tool 顶层窗，
++        // 不接受键盘焦点，保证贴图内文字编辑时按键仍落在画布上。
++        m_pScreenToolBar->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint
++                                         | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
++#else
+         m_pScreenToolBar->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint
+                                          | Qt::WindowStaysOnTopHint);
++#endif
+         // [R11] 顶层小窗必须开透明背景，qss 的 border-radius 圆角外区域才是
+         // 真透明（与截图模式的观感一致；否则四角为实心方块，圆角"失效"）。
+         // 截图模式下工具条是子部件、画在父窗口表面上，本就无需此属性
+@@ -1572,6 +1611,14 @@ protected:
+ } // namespace
+ #endif
+ 
++#if defined(Q_OS_MAC)
++// [MAC-NATIVE-FULLSCREEN] 退出全屏的空间切换动画约 0.6s；超时仍未收到系统确认也继续，
++// 不让滚动截图请求悬挂
++constexpr int kNativeFullscreenExitTimeoutMs = 2500;
++// 退出确认后留给 Qt 落实窗口状态/层级重置、合成器稳定的时间
++constexpr int kNativeFullscreenExitSettleMs = 150;
++#endif
++
+ void ScreenLabel::onScrollCaptureTriggered()
+ {
+     if (m_pinEditMode)
+@@ -1592,6 +1639,55 @@ void ScreenLabel::onScrollCaptureTriggered()
+ #endif
+     m_scrollCaptureParams.captureRect = cutRect.toRect();
+ #ifdef Q_OS_MAC
++    // [MAC-NATIVE-FULLSCREEN] 滚动截图依赖用户窗口与蒙层同处一个 Space（全屏空间里
++    // 其它窗口不可见 → 拼接帧全黑、滚轮无目标，见 [MAC-SPACE]）。蒙层处于原生全屏时
++    // 先退出全屏，待系统确认退出完成再重新进入本函数启动滚动会话；选区(cutRect) 不变。
++    if (macIsNativeFullscreen(this))
++    {
++        if (m_scrollResumeAfterNativeFsExit)
++        {
++            // 二次进入仍处于全屏：上一次退出请求未生效（退出失败），放弃本次滚动截图
++            // 以免反复 toggle；蒙层留在全屏继续常规截图会话
++            m_scrollResumeAfterNativeFsExit = false;
++            return;
++        }
++        m_scrollResumeAfterNativeFsExit = true;
++        m_scrollNativeFsExitPending = true;
++        macLeaveNativeFullscreen(this, kNativeFullscreenExitTimeoutMs,
++            [this] {
++                // 等待期间会话已结束（取消/Esc）或已被新会话取代：不再继续
++                if (!m_scrollResumeAfterNativeFsExit || !capturing_)
++                    return;
++                // 空间已切换回桌面，但 Qt 的窗口状态/层级重置可能尚未落地，留一拍再
++                // 启动会话（届时按厂商流程重新抬到盖住 Dock 的层级）
++                QTimer::singleShot(kNativeFullscreenExitSettleMs, this, [this] {
++                    if (m_scrollResumeAfterNativeFsExit && capturing_)
++                        onScrollCaptureTriggered();
++                });
++            },
++            [this] {
++                m_scrollNativeFsExitPending = false;
++                if (macIsNativeFullscreen(this))
++                {
++                    // 退出失败：请求作废（层级还原由 macLeaveNativeFullscreen 处理）
++                    m_scrollResumeAfterNativeFsExit = false;
++                    return;
++                }
++                if (m_scrollCloseAfterNativeFsExit)
++                {
++                    // 退出切换中途的 close() 会被 AppKit 收尾“复活”（2026-11-30 实测：取消
++                    // 滚动截图后残留整屏窗盖住桌面，下一次滚动会话选区冻结在旧画面）。
++                    // 收尾完成，现在执行真正的关闭
++                    m_scrollCloseAfterNativeFsExit = false;
++                    close();
++                    return;
++                }
++                if (isVisible() && capturing_)
++                    macEnsureWindowLevelAboveDock(this);
++            });
++        return;
++    }
++    m_scrollResumeAfterNativeFsExit = false; // 请求已消化（重入或本就非全屏）
+     // [MAC-SCROLL-AUTO-OFF] PixPin 会话内自动滚动在获得辅助功能权限后默认
+     // 生效——触发瞬间注入滚轮把页面直接拉到底（2026-09-21 用户实测），
+     // 用户失去"手动慢慢滚"的控制权。用官方开关显式关闭（demo 的
+@@ -1612,6 +1708,11 @@ void ScreenLabel::onScrollCaptureTriggered()
+     // cancel_capture → stopScreenshot → closeInstance 照常可取消
+ #ifdef Q_OS_MAC
+     restoreScrollWindows();
++    // [MAC-NATIVE-FULLSCREEN] 蒙层退出原生全屏后层级被 Qt 重置为默认值（低于 Dock）。
++    // 滚动会话期间蒙层同样要盖住 Dock：记下原层级再抬回，会话结束随 restoreScrollWindows
++    // 还原（与其它会话窗同机制）。蒙层本就在 Dock 之上时（非全屏模式）等于原值还原
++    m_scrollSavedLevels.append(qMakePair(QPointer<QWidget>(this), macGetWindowLevel(this)));
++    macSetWindowLevelAboveDock(this);
+     for (QWidget* w : QApplication::topLevelWidgets()) m_scrollExistingWindows.append(w);
+ #endif
+     refreshScrollActions();
+@@ -1784,6 +1885,9 @@ void ScreenLabel::onScrollOverlayTick()
+     // 其矩形内是自身像素（可见可点），矩形外是蒙层像素（拦截），桌面零暴露。
+     // 拼接帧安全：PixPin 抓帧区域=选区矩形，选区内蒙层是洞（透明），拼到的
+     // 是活页面；工具条/预览在选区外，不进抓帧区
++    // [MAC-NATIVE-FULLSCREEN] 退出全屏完成后 Qt 可能把蒙层层级重置回默认值（低于 Dock，
++    // 且可能远晚于空间切换才发生）。会话期间每轮纠偏，保证蒙层一直盖住 Dock
++    macEnsureWindowLevelAboveDock(this);
+     const QRegion reg = scrollShieldMask(geometry(),
+                                          m_scrollCaptureParams.captureRect, {})
+                         .translated(-geometry().topLeft());
+diff --git a/core/screen_label.h b/core/screen_label.h
+--- a/core/screen_label.h
++++ b/core/screen_label.h
+@@ -21,6 +21,9 @@
+ // [FOLLOW-ANCHOR] 跟屏轮询定时器（mac 之外平台也需要，去条件化）
+ #include <QTimer>
+ #if defined(Q_OS_MAC) && defined(ENABLE_PIXPIN_SCROLL_CAPTURE)
++#include <QCloseEvent> // [MAC-NATIVE-FULLSCREEN] closeEvent 重写（推迟退出切换期间的关闭）
++#endif
++#if defined(Q_OS_MAC) && defined(ENABLE_PIXPIN_SCROLL_CAPTURE)
+ #endif
+ // PixPinScrollCapture：闭源 DLL，仅提供 Qt5.15.2 版本，与 Qt6 进程存在 ABI 冲突风险。
+ // 2026-07-23：用宏 ENABLE_PIXPIN_SCROLL_CAPTURE 控制，未定义时禁用滚动长截图功能。
+@@ -172,6 +175,10 @@ protected:
+     // [I18N-2] 语言热切换：LanguageChange（翻译器装卸触发，投递给全部顶层窗）
+     // → updateUiLanguage（工具条 tooltip + PixPin 翻译表）
+     void changeEvent(QEvent *event) override;
++#if defined(Q_OS_MAC) && defined(ENABLE_PIXPIN_SCROLL_CAPTURE)
++    // [MAC-NATIVE-FULLSCREEN] 原生全屏退出切换期间推迟 close（见成员注释）
++    void closeEvent(QCloseEvent *event) override;
++#endif
+ private:
+     friend class TestCaptureSave;
+     void initScrollCapture();
+@@ -298,6 +305,13 @@ private:
+     // 防 closeInstance 漏销毁的窗带着 above-dock 层级残留遮挡下一会话
+     QList<QPair<QPointer<QWidget>, int>> m_scrollSavedLevels;
+     QTimer* m_scrollShieldTimer {nullptr};
++    // [MAC-NATIVE-FULLSCREEN] 已请求退出原生全屏、等待中（spaceReady 前后到 finalized
++    // 都算）：此间 close() 会被 AppKit 收尾“复活”，须推迟执行
++    bool m_scrollNativeFsExitPending{false};
++    // 已请求蒙层退出原生全屏，待空间切换完成后继续启动滚动截图
++    bool m_scrollResumeAfterNativeFsExit{false};
++    // 退出切换期间收到了关闭请求，待收尾完成补执行
++    bool m_scrollCloseAfterNativeFsExit{false};
+ #endif
+     QPixmap mScreenMap;  // 整个桌面
+     QPixmap mCoverMap;   // 蒙版
+diff --git a/core/tools/text_tool.cpp b/core/tools/text_tool.cpp
+--- a/core/tools/text_tool.cpp
++++ b/core/tools/text_tool.cpp
+@@ -41,8 +41,10 @@ BaseGraphicsItem* TextTool::mouseReleaseEvent(const QPoint &pos)
+         m_isCreating = true;
+         QWidget *widget = qobject_cast<QWidget*>(parent());
+         if (widget) {
+-            widget->setFocus();
+             widget->setAttribute(Qt::WA_InputMethodEnabled, true);
++            widget->raise();
++            widget->activateWindow();
++            widget->setFocus();
+             QApplication::inputMethod()->show();
+             QApplication::inputMethod()->update(Qt::ImCursorRectangle);
+         }
+@@ -132,8 +134,10 @@ void TextTool::startEditingExistingItem(TextItem *item, const QPoint &clickPos)
+     m_isCreating = true;
+     QWidget *widget = qobject_cast<QWidget*>(parent());
+     if (widget) {
++        widget->setAttribute(Qt::WA_InputMethodEnabled, true);
++        widget->raise();
++        widget->activateWindow();
+         widget->setFocus();
+-        widget->setAttribute(Qt::WA_InputMethodEnabled, true);  //窗口属性，表示widget可以接收输入法事件
+         QApplication::inputMethod()->show();                    // 显示输入法界面
+         QApplication::inputMethod()->update(Qt::ImCursorRectangle); // 更新光标位置信息
+     }
+diff --git a/core/zoom_popup.cpp b/core/zoom_popup.cpp
+--- a/core/zoom_popup.cpp
++++ b/core/zoom_popup.cpp
+@@ -1,6 +1,9 @@
+ #include "zoom_popup.h"
+ #include "theme_manager.h"
+ #include "ui_animator.h"
++#ifdef Q_OS_MAC
++#include "mac_native.h"
++#endif
+ #include <QVBoxLayout>
+ #include <QPainter>
+ 
+@@ -11,7 +14,15 @@ static const int kZoomPresets[] = {100, 150, 200, 300, 400, 800};
+ ZoomPopup::ZoomPopup(QWidget *parent)
+     : QWidget(parent)
+ {
++    #ifdef Q_OS_MAC
++    // [MAC-TOOL-NOFOCUS] 对齐 Windows 平台插件对 Qt::Tool 的行为（显示带 SWP_NOACTIVATE，
++    // 不取键盘焦点）。Cocoa 平台插件显示 Tool 面板时默认 makeKeyAndOrderFront，会让弹窗
++    // 成为键窗口，之后落在蒙层上的按键全部被发往弹窗并丢弃（2026-11-30 实测定位）。
++    // WindowDoesNotAcceptFocus 使 Cocoa 插件拒绝其成为键窗口/第一响应者。
++    setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
++#else
+     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
++#endif
+     setAttribute(Qt::WA_TranslucentBackground); // 背景透明，圆角白板在 paintEvent 手绘
+     setFixedHeight(6 * 22 + 5 * 2 + 12);
+ 
+@@ -53,6 +64,9 @@ void ZoomPopup::showAtButton(QPushButton *btn)
+     move(pos);
+     updateButtons();
+     show();
++#ifdef Q_OS_MAC
++    macSetWindowLevelAboveDock(this);
++#endif
+     UiAnimator::fadeIn(this); // [M4] 出现淡入
+ }
+ 
