@@ -77,7 +77,23 @@ export function createWindowsHotkeyAdapter({ onTrigger = () => {}, api = windows
   };
 }
 
+function suppressDockActivation() {
+  // [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited]（=2）。
+  // worker 与宿主是同一个 app bundle 二进制：Carbon 热键注册会让 LaunchServices
+  // 把本进程登记为第二个可激活应用（Dock 出现双图标，并干扰宿主的激活状态，
+  // 2026-11-30 实测宿主 renderer 被 kill）。本进程是纯后台热键监听者，注册前
+  // 显式禁止激活。仅真 macApi 路径调用（测试注入 mock，不加载 dylib）。
+  const objc = koffi.load('/usr/lib/libobjc.dylib');
+  const getClass = objc.func('void *objc_getClass(const char *name)');
+  const registerSel = objc.func('void *sel_registerName(const char *name)');
+  const send0 = objc.func('void *objc_msgSend(void *self, void *sel)');
+  const sendLong = objc.func('void *objc_msgSend(void *self, void *sel, long policy)');
+  const app = send0(getClass('NSApplication'), registerSel('sharedApplication'));
+  if (app) sendLong(app, registerSel('setActivationPolicy:'), 2);
+}
+
 function macApi() {
+  suppressDockActivation();
   const carbon = koffi.load('/System/Library/Frameworks/Carbon.framework/Carbon');
   const hotkeyId = koffi.struct({ signature: 'uint32', id: 'uint32' });
   const eventType = koffi.struct({ eventClass: 'uint32', eventKind: 'uint32' });
