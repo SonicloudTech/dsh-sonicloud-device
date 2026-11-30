@@ -88,6 +88,15 @@ test('后台以宿主配置版本为准，拒绝旧窗口、乱序回包和初�
   assert.deepEqual(applied, ['zh', 'ja'], '重复快照与断连不重发浮层语言');
 });
 
+test('宿主与默认占位语言相同也首次下发，后加入的跟随方收到初始语言', () => {
+  const applied = []; let state;
+  const locale = new HostLocale(value => applied.push(value)); locale.attach(() => state);
+  state = { revision: 1, value: { preference: 'en' } }; locale.refresh();
+  assert.deepEqual(applied, ['en'], '英文宿主不能靠占位默认值漏发');
+  state = { revision: 2, value: { preference: 'en' } }; locale.refresh();
+  assert.deepEqual(applied, ['en'], '未变化的快照不重发');
+});
+
 test('自动语言仅接受当前版本首个有效结果，关闭窗口保留结果', () => {
   let state = { revision: 5, value: {} }; const locale = new HostLocale(() => {}); locale.attach(() => state);
   assert.equal(locale.locale, 'en');

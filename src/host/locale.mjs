@@ -2,7 +2,7 @@ import { LOCALES, resolveLocale } from '../shared/i18n.mjs';
 
 // Host 配置 revision 是跨窗口的权威顺序；客户端 locale revision 仅在单个窗口有效。
 export class HostLocale {
-  constructor(apply) { this.apply = apply; this.locale = 'en'; this.revision = undefined; this.automatic = undefined; }
+  constructor(apply) { this.apply = apply; this.locale = 'en'; this.applied = false; this.revision = undefined; this.automatic = undefined; }
   attach(read) { this.read = read; this.refresh(); }
   refresh() {
     const state = this.read?.();
@@ -16,8 +16,10 @@ export class HostLocale {
     return state;
   }
   set(locale) {
-    if (locale === this.locale) return;
-    this.locale = locale; this.apply(locale);
+    // 初始 locale='en' 只是占位：宿主若本就是英文，首次 set 也必须下发，
+    // 否则截图组件等后加入的跟随方永远收不到语言（语音浮层靠默认英文巧合命中）。
+    if (locale === this.locale && this.applied) return;
+    this.applied = true; this.locale = locale; this.apply(locale);
   }
   accept({ active, resolved, revision }) {
     const state = this.refresh();
