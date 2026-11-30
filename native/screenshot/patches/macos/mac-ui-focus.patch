@@ -23,7 +23,7 @@ diff --git a/core/graphics_item.cpp b/core/graphics_item.cpp
 diff --git a/core/mac_native.h b/core/mac_native.h
 --- a/core/mac_native.h
 +++ b/core/mac_native.h
-@@ -4,10 +4,29 @@
+@@ -4,10 +4,27 @@
  //（core/mac_window_level.mm，CMake if(APPLE) 守卫），非 mac 平台无此符号；
  // 调用点必须以 #ifdef Q_OS_MAC 包裹形成双重守卫。
  #ifdef Q_OS_MAC
@@ -42,12 +42,10 @@ diff --git a/core/mac_native.h b/core/mac_native.h
 +// Windows 置顶窗行为不一致（2026-11-30 用户实测，探针复现并验证修法）
 +void macApplyPinTopmost(QWidget* w, bool topmost);
 +// [MAC-NATIVE-FULLSCREEN] 退出原生全屏（未处于全屏则什么都不做）。退出是异步的空间切换：
-+// onExited 在系统确认退出完成（NSWindowDidExitFullScreenNotification）后调用一次，
-+// 等待超过 timeoutMs 仍未确认（如退出失败）也会调用，避免调用方悬挂。等待对象挂在窗口
-+// 所属控件上，控件销毁则通知作废、onExited 不再被调用。
-+// onSpaceReady：空间切换完成（蒙层回到桌面 Space、不再是全屏）时调用一次；
-+// onFinalized：系统收尾（NSWindowDidExitFullScreen 或超时兜底）后调用一次，用于
-+// 重设层级与补执行等待期间被推迟的关闭
++// onSpaceReady 在空间切换完成（蒙层回到桌面 Space、不再是全屏）时调用一次；
++// onFinalized 在系统收尾（NSWindowDidExitFullScreenNotification 或超时兜底）后调用
++// 一次，用于重设层级与补执行等待期间被推迟的关闭。等待对象挂在窗口所属控件上，
++// 控件销毁则通知作废、回调不再被调用。
 +void macLeaveNativeFullscreen(QWidget* w, int timeoutMs, std::function<void()> onSpaceReady,
 +                              std::function<void()> onFinalized);
  // [MAC-SCROLL-OVERLAY] 读原生层级（无效入参/窗未创建返回 -1）；恢复用
@@ -435,7 +433,7 @@ diff --git a/core/screen_label.cpp b/core/screen_label.cpp
  void ScreenLabel::onScrollCaptureTriggered()
  {
      if (m_pinEditMode)
-@@ -1592,6 +1639,55 @@ void ScreenLabel::onScrollCaptureTriggered()
+@@ -1592,6 +1639,58 @@ void ScreenLabel::onScrollCaptureTriggered()
  #endif
      m_scrollCaptureParams.captureRect = cutRect.toRect();
  #ifdef Q_OS_MAC
@@ -469,8 +467,11 @@ diff --git a/core/screen_label.cpp b/core/screen_label.cpp
 +                m_scrollNativeFsExitPending = false;
 +                if (macIsNativeFullscreen(this))
 +                {
-+                    // 退出失败：请求作废（层级还原由 macLeaveNativeFullscreen 处理）
++                    // 退出失败：请求作废（层级还原由 macLeaveNativeFullscreen 处理）。
++                    // 等待期攒下的推迟关闭一并作废——否则残留到下一次退出成功时被误执行
++                    //（用户想启动滚动会话，蒙层却被关闭）
 +                    m_scrollResumeAfterNativeFsExit = false;
++                    m_scrollCloseAfterNativeFsExit = false;
 +                    return;
 +                }
 +                if (m_scrollCloseAfterNativeFsExit)
@@ -491,7 +492,7 @@ diff --git a/core/screen_label.cpp b/core/screen_label.cpp
      // [MAC-SCROLL-AUTO-OFF] PixPin 会话内自动滚动在获得辅助功能权限后默认
      // 生效——触发瞬间注入滚轮把页面直接拉到底（2026-09-21 用户实测），
      // 用户失去"手动慢慢滚"的控制权。用官方开关显式关闭（demo 的
-@@ -1612,6 +1708,11 @@ void ScreenLabel::onScrollCaptureTriggered()
+@@ -1612,6 +1711,11 @@ void ScreenLabel::onScrollCaptureTriggered()
      // cancel_capture → stopScreenshot → closeInstance 照常可取消
  #ifdef Q_OS_MAC
      restoreScrollWindows();
@@ -503,7 +504,7 @@ diff --git a/core/screen_label.cpp b/core/screen_label.cpp
      for (QWidget* w : QApplication::topLevelWidgets()) m_scrollExistingWindows.append(w);
  #endif
      refreshScrollActions();
-@@ -1784,6 +1885,9 @@ void ScreenLabel::onScrollOverlayTick()
+@@ -1784,6 +1888,9 @@ void ScreenLabel::onScrollOverlayTick()
      // 其矩形内是自身像素（可见可点），矩形外是蒙层像素（拦截），桌面零暴露。
      // 拼接帧安全：PixPin 抓帧区域=选区矩形，选区内蒙层是洞（透明），拼到的
      // 是活页面；工具条/预览在选区外，不进抓帧区
@@ -516,17 +517,15 @@ diff --git a/core/screen_label.cpp b/core/screen_label.cpp
 diff --git a/core/screen_label.h b/core/screen_label.h
 --- a/core/screen_label.h
 +++ b/core/screen_label.h
-@@ -21,6 +21,9 @@
+@@ -21,6 +21,7 @@
  // [FOLLOW-ANCHOR] 跟屏轮询定时器（mac 之外平台也需要，去条件化）
  #include <QTimer>
  #if defined(Q_OS_MAC) && defined(ENABLE_PIXPIN_SCROLL_CAPTURE)
 +#include <QCloseEvent> // [MAC-NATIVE-FULLSCREEN] closeEvent 重写（推迟退出切换期间的关闭）
-+#endif
-+#if defined(Q_OS_MAC) && defined(ENABLE_PIXPIN_SCROLL_CAPTURE)
  #endif
  // PixPinScrollCapture：闭源 DLL，仅提供 Qt5.15.2 版本，与 Qt6 进程存在 ABI 冲突风险。
  // 2026-07-23：用宏 ENABLE_PIXPIN_SCROLL_CAPTURE 控制，未定义时禁用滚动长截图功能。
-@@ -172,6 +175,10 @@ protected:
+@@ -172,6 +173,10 @@ protected:
      // [I18N-2] 语言热切换：LanguageChange（翻译器装卸触发，投递给全部顶层窗）
      // → updateUiLanguage（工具条 tooltip + PixPin 翻译表）
      void changeEvent(QEvent *event) override;
@@ -537,7 +536,7 @@ diff --git a/core/screen_label.h b/core/screen_label.h
  private:
      friend class TestCaptureSave;
      void initScrollCapture();
-@@ -298,6 +305,13 @@ private:
+@@ -298,6 +303,13 @@ private:
      // 防 closeInstance 漏销毁的窗带着 above-dock 层级残留遮挡下一会话
      QList<QPair<QPointer<QWidget>, int>> m_scrollSavedLevels;
      QTimer* m_scrollShieldTimer {nullptr};
