@@ -54,6 +54,10 @@
       "sha256": "0b7553a9100bb4e3766328c8188c4900cd1b5aff5488f0488765e9350893a2fa"
     },
     {
+      "path": "core/stick_widget.cpp",
+      "sha256": "6f6092e558c0aef625f174f56101d5ea5671c5da2a1624ad69895d0e9d84a02d"
+    },
+    {
       "path": "core/tools/text_tool.cpp",
       "sha256": "870788fe052b5d310e878a62d005299383715014d4e8a323f558e6ea1d8687d3"
     },

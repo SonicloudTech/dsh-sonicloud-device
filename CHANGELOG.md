@@ -17,6 +17,7 @@
 - Fix text not appearing in macOS screenshot annotations: the toolbar popups (font size, pen width, zoom) and the pin-edit toolbar no longer steal keyboard focus.
 - Fix the Dock showing through the macOS capture overlay and Chinese input-method candidates not appearing: the overlay now uses native full screen so the system hides the Dock and candidates and system panels stay visible.
 - Fix macOS scrolling screenshots producing a black stitched result with a region that could not scroll: scrolling capture now leaves native full screen, waits for the Space switch to finish, and then starts the original scrolling session.
+- Fix macOS pinned screenshots hiding when clicking another app or the desktop with no way to bring them back: pin windows no longer hide when the app loses focus, and the always-on-top toggle switches natively in place.
 
 ## 0.1.4 - 2026-11-26
 

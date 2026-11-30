@@ -23,7 +23,7 @@ diff --git a/core/graphics_item.cpp b/core/graphics_item.cpp
 diff --git a/core/mac_native.h b/core/mac_native.h
 --- a/core/mac_native.h
 +++ b/core/mac_native.h
-@@ -4,10 +4,24 @@
+@@ -4,10 +4,29 @@
  //（core/mac_window_level.mm，CMake if(APPLE) 守卫），非 mac 平台无此符号；
  // 调用点必须以 #ifdef Q_OS_MAC 包裹形成双重守卫。
  #ifdef Q_OS_MAC
@@ -36,6 +36,11 @@ diff --git a/core/mac_native.h b/core/mac_native.h
 +bool macIsNativeFullscreen(QWidget* w);
 +// 已在盖住 Dock 的层级上则不动，否则抬回并返回 true（会话期间纠偏用）
 +bool macEnsureWindowLevelAboveDock(QWidget* w);
++// [MAC-PIN-TOPMOST] 贴图窗口（StickWidget）钉图态的原生切换：置顶=NSModalPanelWindowLevel
++// （高于其它应用的普通窗），非置顶=普通层级；恒设 hidesOnDeactivate=NO——Qt 对 Qt::Tool
++// 窗口默认随应用失焦自动隐藏（qcocoawindow.mm），点击其它应用/桌面即整窗消失，与
++// Windows 置顶窗行为不一致（2026-11-30 用户实测，探针复现并验证修法）
++void macApplyPinTopmost(QWidget* w, bool topmost);
 +// [MAC-NATIVE-FULLSCREEN] 退出原生全屏（未处于全屏则什么都不做）。退出是异步的空间切换：
 +// onExited 在系统确认退出完成（NSWindowDidExitFullScreenNotification）后调用一次，
 +// 等待超过 timeoutMs 仍未确认（如退出失败）也会调用，避免调用方悬挂。等待对象挂在窗口
@@ -62,7 +67,7 @@ diff --git a/core/mac_window_level.mm b/core/mac_window_level.mm
  
  // [MAC-DOCK-LEVEL] macOS 窗口层级提升：截图蒙层/选区框需要盖住程序坞。
  // Qt 的 WindowStaysOnTopHint 只到 floating 层，仍低于 Dock（kCGDockWindowLevel=20），
-@@ -24,6 +28,133 @@ void macSetWindowLevelAboveDock(QWidget* w)
+@@ -24,6 +28,146 @@ void macSetWindowLevelAboveDock(QWidget* w)
      [win setHidesOnDeactivate:NO]; // 截图会话中切焦点（如点授权弹窗）不收起蒙层
  }
  
@@ -87,6 +92,19 @@ diff --git a/core/mac_window_level.mm b/core/mac_window_level.mm
 +        return false;
 +    macSetWindowLevelAboveDock(w);
 +    return true;
++}
++
++void macApplyPinTopmost(QWidget* w, bool topmost)
++{
++    if (!w || w->winId() == 0)
++        return;
++    NSView* view = reinterpret_cast<NSView*>(w->winId());
++    NSWindow* win = view ? [view window] : nil;
++    if (!win)
++        return;
++    // Qt 对 Tool 窗默认设 YES（失焦即隐藏）；贴图的置顶语义是“始终可见且在其它应用之上”
++    [win setHidesOnDeactivate:NO];
++    [win setLevel:topmost ? NSModalPanelWindowLevel : NSNormalWindowLevel];
 +}
 +
 +// [MAC-NATIVE-FULLSCREEN] 跟随原生全屏退出的两个阶段，挂在所属控件之下（控件销毁即注销）。
@@ -196,7 +214,7 @@ diff --git a/core/mac_window_level.mm b/core/mac_window_level.mm
  // [MAC-SCROLL-OVERLAY] 滚动会话窗层级干预的读取/恢复：置顶会话窗到蒙层之上
  // 前记录其原生层级，会话结束后降回——否则 closeInstance 漏销毁的 PixPin 窗
  // 带着 above-dock 层级 + 恢复的不透明度残留屏幕顶层，遮挡下一次截图
-@@ -89,6 +220,7 @@ void macActivateApp(void)
+@@ -89,6 +233,7 @@ void macActivateApp(void)
  // 超时返回 false（尽最大努力照抓）
  #include <unistd.h>
  #include <QApplication>
@@ -533,6 +551,46 @@ diff --git a/core/screen_label.h b/core/screen_label.h
  #endif
      QPixmap mScreenMap;  // 整个桌面
      QPixmap mCoverMap;   // 蒙版
+diff --git a/core/stick_widget.cpp b/core/stick_widget.cpp
+--- a/core/stick_widget.cpp
++++ b/core/stick_widget.cpp
+@@ -20,6 +20,10 @@
+ #include <QInputDialog>
+ #include <QShowEvent>
+ 
++#ifdef Q_OS_MAC
++#include "mac_native.h" // [MAC-PIN-TOPMOST] 钉图态原生切换
++#endif
++
+ #ifdef Q_OS_WIN
+ #ifndef WIN32_LEAN_AND_MEAN
+ #define WIN32_LEAN_AND_MEAN
+@@ -111,6 +115,13 @@ void StickWidget::applyPinState()
+         ex |= WS_EX_APPWINDOW;
+     }
+     ::SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
++#elif defined(Q_OS_MAC)
++    // [MAC-PIN-TOPMOST] 对齐 Windows 的原地切换：不换 flag（换 flag 会重建窗口闪烁），
++    // 原生切层级；恒不随应用失焦隐藏——Qt 对 Tool 窗默认失焦即整窗隐藏，表现为
++    // “点其它应用/桌面贴图就没了”，且隐藏后无入口找回（2026-11-30 用户实测）
++    if (!isVisible())
++        return;
++    macApplyPinTopmost(this, m_topmost);
+ #else
+     // 跨平台回退：flag 派生 + 重显（X11/Wayland 上换 flag 同样伴随重建，闪烁
+     // 是否可感知待真机验证；后续可换 _NET_WM_STATE_ABOVE/SKIP_TASKBAR 原生切换）
+@@ -259,9 +270,9 @@ void StickWidget::updateSize()
+ void StickWidget::showEvent(QShowEvent *event)
+ {
+     QWidget::showEvent(event);
+-#ifdef Q_OS_WIN
++#if defined(Q_OS_WIN) || defined(Q_OS_MAC)
+     // [R3-#1] 窗口（重）创建后重打原生钉图态：Qt flag 恒为 StaysOnTop|Tool，
+-    // 非钉图态的 HWND_NOTOPMOST 与 WS_EX_APPWINDOW 不会自动恢复
++    // 非钉图态的原生状态不会自动恢复；macOS 侧还补 hidesOnDeactivate=NO
+     applyPinState();
+ #endif
+ }
 diff --git a/core/tools/text_tool.cpp b/core/tools/text_tool.cpp
 --- a/core/tools/text_tool.cpp
 +++ b/core/tools/text_tool.cpp
