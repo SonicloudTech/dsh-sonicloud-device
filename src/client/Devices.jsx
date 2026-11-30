@@ -1,6 +1,7 @@
 import { LocaleContext, useLocale } from './use-locale.jsx';
 import { fallbackLocale } from './locale.mjs';
 import { languageLabel, actionOptions } from './locale-options.mjs';
+import { ScreenshotShortcut } from './ScreenshotShortcut.jsx';
 import React, { useRef, useState, useSyncExternalStore } from 'react';
 import { Button, Menu, Switch, Input, IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
 import { REC_LANG_LIST, TRANS_FROM_LANG_LIST, TRANS_TO_LANG_LIST, DPI_LIST, M_KEY_FUNC_LIST, M_KEY_SEARCH_URL_LIST, languageKey, sourceRecognitionLanguage } from '../shared/devices.mjs';
@@ -62,15 +63,65 @@ function DeviceForm({ device, controller, state }) {
       </Row>
     </div>
     {error && form.mAction !== 'openWebUrl' && <p role="alert" className="dsh-asr-error">{text(error)}</p>}
-    <div className="dsh-mouse-footer">
-      <span role="status" className="dsh-asr-muted">{busy ? t('common.applying') : ''}</span>
-      <Button size="sm" className="dsh-mouse-reset" onClick={() => editor.reset()}>{t('common.reset')}</Button>
-    </div>
   </div>;
 }
 // 未传显隐偏好时使用的稳定兜底，避免条件调用 Hook。
 const NO_SIDEBAR = { sidebarVisible: true };
 const subscribeNone = () => () => {};
+const NO_EDITOR = { busy: false };
+
+function ResetControls({ controller, device, state }) {
+  const { t } = useLocale();
+  const editor = device?.type === 'smart-mouse' && device.identityConfirmed && device.preferences ? controller.preferences(device) : undefined;
+  const editorState = useSyncExternalStore(editor?.subscribe ?? subscribeNone, editor?.snapshot ?? (() => NO_EDITOR));
+  const [resetting, setResetting] = useState(false);
+  const busy = resetting || editorState.busy || state.screenshotShortcutBusy;
+  return <div className="dsh-mouse-footer">
+    <span role="status" className="dsh-asr-muted">{busy ? t('common.applying') : t('shortcut.autoSave')}</span>
+    <Button size="sm" className="dsh-mouse-reset" disabled={busy || state.screenshotShortcutRecording || state.screenshotShortcutOpening} onClick={async () => {
+      setResetting(true); try { await controller.resetDeviceAndShortcut(device); } finally { setResetting(false); }
+    }}>{t('common.reset')}</Button>
+  </div>;
+}
+function PermissionStatus({ granted }) {
+  const { t } = useLocale();
+  return <span className={`dsh-mouse-permission-status${granted ? ' is-granted' : ''}`}><span aria-hidden="true">{granted ? '✓' : '○'}</span>{t(granted ? 'permission.granted' : 'permission.missing')}</span>;
+}
+function PermissionRow({ label, metadata, help, granted, busy, actionLabel, onGrant, optional }) {
+  const { t } = useLocale();
+  return <div className="dsh-mouse-permission-row">
+    <div className="dsh-mouse-permission-copy"><p className="dsh-mouse-permission-name">{label}{optional && <span className="dsh-mouse-permission-optional">{t('permission.optional')}</span>}</p><p className="dsh-mouse-permission-meta">{metadata}</p>{!granted && <p className="dsh-mouse-permission-help">{help}</p>}</div>
+    <div className="dsh-mouse-permission-actions"><PermissionStatus granted={granted} />{!granted && <Button aria-label={actionLabel} disabled={busy} onClick={onGrant}>{t('permission.grant')}</Button>}</div>
+  </div>;
+}
+function SystemPermissions({ controller, state }) {
+  const { t, text } = useLocale();
+  const typing = state.typingPermissions, screenshot = state.screenshotPermissions;
+  const errors = [state.typingPermissionError, state.screenshotPermissionError].filter(Boolean);
+  const supported = typing?.supported || screenshot?.supported;
+  if (!supported && (!errors.length || state.screenshotShortcut?.platform === 'win32')) return null;
+  const busy = state.typingPermissionBusy || state.screenshotPermissionBusy;
+  const granted = typing?.supported && typing.accessibility && screenshot?.supported && screenshot.screenRecording && screenshot.accessibility;
+  return <section className="dsh-mouse-permissions" aria-label={t('permission.system')} aria-busy={busy}>
+    <header className="dsh-mouse-permission-header"><h3>{t('permission.system')}</h3><Button className="dsh-mouse-permission-recheck" aria-label={t('permission.recheck')} disabled={busy} onClick={() => { void Promise.all([controller.refreshTypingPermissions('refresh'), controller.refreshScreenshotPermissions('refresh')]); }}>{busy ? t('permission.checking') : t('permission.recheck')}</Button></header>
+    <p className="dsh-mouse-permission-intro">{t(granted ? 'permission.allGranted' : 'permission.intro')}</p>
+    {typing?.supported && <div aria-label={t('permission.typing')}>
+      <PermissionRow label={t('permission.typingTitle')} metadata={`${t('permission.accessibility')} · Sonicloud Voice`} help={t('permission.typingHelp')} granted={typing.accessibility} busy={state.typingPermissionBusy} actionLabel={t('permission.grantTyping')} onGrant={() => controller.refreshTypingPermissions('accessibility')} />
+      {!typing.accessibility && state.typingPermissionMessage && <p role="status" className="dsh-mouse-inline-message">{text(state.typingPermissionMessage)}</p>}
+    </div>}
+    {screenshot?.supported && <div aria-label={t('permission.screenshot')}>
+      <PermissionRow label={t('permission.screenTitle')} metadata={`${t('permission.screen')} · screenhelper`} help={t('permission.screenHelp')} granted={screenshot.screenRecording} busy={state.screenshotPermissionBusy} actionLabel={t('permission.grantScreen')} onGrant={() => controller.refreshScreenshotPermissions('screen')} />
+      <PermissionRow label={t('permission.scrollTitle')} metadata={`${t('permission.accessibility')} · screenhelper`} help={t('permission.scrollHelp')} granted={screenshot.accessibility} busy={state.screenshotPermissionBusy} actionLabel={t('permission.grantAccess')} onGrant={() => controller.refreshScreenshotPermissions('accessibility')} optional />
+      {(!screenshot.screenRecording || !screenshot.accessibility) && state.screenshotPermissionMessage && <p role="status" className="dsh-mouse-inline-message">{text(state.screenshotPermissionMessage)}</p>}
+    </div>}
+    {errors.map((error, index) => <p key={index} role="alert" className="dsh-asr-error dsh-mouse-inline-message">{text(error)}</p>)}
+    {((typing?.supported && !typing.accessibility && typing.helperApp) || (screenshot?.supported && (!screenshot.screenRecording || !screenshot.accessibility) && screenshot.helperApp)) && <details className="dsh-mouse-permission-location">
+      <summary>{t('permission.locations')}</summary><p>{t('permission.pathHelp')}</p>
+      {typing?.supported && !typing.accessibility && typing.helperApp && <p>Sonicloud Voice<code>{typing.helperApp}</code></p>}
+      {screenshot?.supported && (!screenshot.screenRecording || !screenshot.accessibility) && screenshot.helperApp && <p>screenhelper<code>{screenshot.helperApp}</code></p>}
+    </details>}
+  </section>;
+}
 
 export function Devices(props) {
   return <LocaleContext.Provider value={props.controller.locale ?? fallbackLocale}><DevicesContent {...props} /></LocaleContext.Provider>;
@@ -84,10 +135,6 @@ function DevicesContent({ controller, sidebar }) {
   const devices = state.devices, device = devices.find(item => item.id === selected) ?? devices[0];
   const index = device ? devices.indexOf(device) : 0;
   const count = new Set(devices.filter(item => item.identityConfirmed).map(item => item.sn)).size;
-  const permissions = state.screenshotPermissions;
-  const screenMissing = permissions?.supported && !permissions.screenRecording;
-  const permissionBusy = state.screenshotPermissionBusy;
-  const typingPermissions = state.typingPermissions;
   return <section className="dsh-mouse-settings" aria-label={t('app.title')}>
     <header className="dsh-mouse-head">
       <h2>{t('app.title')}</h2>
@@ -106,46 +153,9 @@ function DevicesContent({ controller, sidebar }) {
       <Row label={t('device.battery')}><span className="dsh-mouse-value">{device.battery === null ? t('common.unknown') : `${device.battery}%`}</span></Row>
       {device.type === 'smart-mouse' ? <DeviceForm key={device.id} device={device} controller={controller} state={state} /> : <p>{t('device.unsupported')}</p>}
     </>}
-    {typingPermissions?.supported && <div aria-label={t('permission.typing')} aria-busy={state.typingPermissionBusy}>
-      <p><strong>Sonicloud Voice</strong> {t('permission.accessibility')}：{typingPermissions.accessibility ? t('permission.granted') : t('permission.missing')}</p>
-      {!typingPermissions.accessibility && <p>{t('permission.typingHelp')}</p>}
-      <div className="dsh-mouse-controls">
-        {!typingPermissions.accessibility && <Button aria-label={t('permission.grantTyping')} disabled={state.typingPermissionBusy} onClick={() => controller.refreshTypingPermissions('accessibility')}>{t('permission.grantTyping')}</Button>}
-        <Button aria-label={t('permission.checkTyping')} disabled={state.typingPermissionBusy} onClick={() => controller.refreshTypingPermissions('refresh')}>{state.typingPermissionBusy ? t('permission.checking') : t('permission.recheck')}</Button>
-      </div>
-      {state.typingPermissionMessage && <p role="status">{text(state.typingPermissionMessage)}</p>}
-      {!typingPermissions.accessibility && typingPermissions.helperApp && <details>
-        <summary>{t('permission.location', { helper: 'Sonicloud Voice' })}</summary>
-        <p>{t('permission.pathHelp')}</p>
-        <code style={{ overflowWrap: 'anywhere' }}>{typingPermissions.helperApp}</code>
-      </details>}
-    </div>}
-    {state.typingPermissionError && <div role="alert">
-      <p>{text(state.typingPermissionError)}</p>
-      <Button aria-label={t('permission.checkTyping')} disabled={state.typingPermissionBusy} onClick={() => controller.refreshTypingPermissions('refresh')}>{state.typingPermissionBusy ? t('permission.checking') : t('permission.checkTyping')}</Button>
-    </div>}
-    <Row label={t('screenshot.title')} description={screenMissing ? t('screenshot.permissionHelp') : t('screenshot.help')}>
-      <Button aria-label={t('screenshot.start')} disabled={state.screenshotBusy || screenMissing || Boolean(state.screenshotPermissionError) || (permissionBusy && !permissions)} onClick={() => controller.captureScreenshot()}>{state.screenshotBusy ? t('screenshot.starting') : t('screenshot.start')}</Button>
-    </Row>
-    {permissions?.supported && <div aria-label={t('permission.screenshot')} aria-busy={permissionBusy}>
-      <p>{permissions.screenRecording && permissions.accessibility ? t('permission.ready', { helper: 'screenhelper' }) : t('permission.grantHelp', { helper: 'screenhelper' })}</p>
-      <p role="status">{t('permission.screenState', { state: t(permissions.screenRecording ? 'permission.granted' : 'permission.missing') })}<br />{t('permission.accessState', { state: t(permissions.accessibility ? 'permission.granted' : 'permission.missing') })}</p>
-      <div className="dsh-mouse-controls">
-        {!permissions.screenRecording && <Button aria-label={t('permission.grantScreen')} disabled={permissionBusy} onClick={() => controller.refreshScreenshotPermissions('screen')}>{t('permission.grantScreen')}</Button>}
-        {!permissions.accessibility && <Button aria-label={t('permission.grantAccess')} disabled={permissionBusy} onClick={() => controller.refreshScreenshotPermissions('accessibility')}>{t('permission.grantAccess')}</Button>}
-        <Button aria-label={t('permission.checkScreenshot')} disabled={permissionBusy} onClick={() => controller.refreshScreenshotPermissions('refresh')}>{permissionBusy ? t('permission.checking') : t('permission.recheck')}</Button>
-      </div>
-      {state.screenshotPermissionMessage && <p role="status">{text(state.screenshotPermissionMessage)}</p>}
-      {(!permissions.screenRecording || !permissions.accessibility) && permissions.helperApp && <details>
-        <summary>{t('permission.location', { helper: 'screenhelper' })}</summary>
-        <p>{t('permission.pathHelp')}</p>
-        <code style={{ overflowWrap: 'anywhere' }}>{permissions.helperApp}</code>
-      </details>}
-    </div>}
-    {state.screenshotPermissionError && <div role="alert">
-      <p>{text(state.screenshotPermissionError)}</p>
-      <Button aria-label={t('permission.checkScreenshot')} disabled={permissionBusy} onClick={() => controller.refreshScreenshotPermissions('refresh')}>{permissionBusy ? t('permission.checking') : t('permission.checkScreenshot')}</Button>
-    </div>}
+    <ScreenshotShortcut controller={controller} state={state} />
+    <ResetControls controller={controller} device={device} state={state} />
+    <SystemPermissions controller={controller} state={state} />
   </section>;
 }
 

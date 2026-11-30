@@ -82,7 +82,7 @@ export class DesktopPresentation {
     return value;
   }
   event(event) {
-    if (event.type === 'devices' || event.type === 'request' || event.type === 'result') return;
+    if (event.type === 'devices' || event.type === 'screenshotShortcut' || event.type === 'request' || event.type === 'result') return;
     if (event.sessionId && event.sessionId !== this.sessionId) return;
     // Do not launch a native window for background device discovery messages.
     if (!this.child) return;

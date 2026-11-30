@@ -11,8 +11,8 @@ import { translateText } from './translate.mjs';
 
 const VOICE = new Set(['voice_input', 'translate', 'speechSearch', 'ai_input']);
 export class DeviceManager {
-  constructor({ credentials, recognize, prepare = async () => undefined, sdk = new MouseSdk(), action = systemAction, translate = translateText, desktop, screenshot, aiConversation, config = {} }) {
-    Object.assign(this, { sdk, recognize, prepare, action, translate, desktop, screenshot, aiConversation, config });
+  constructor({ credentials, recognize, prepare = async () => undefined, sdk = new MouseSdk(), action = systemAction, translate = translateText, desktop, screenshot, shortcut, aiConversation, config = {} }) {
+    Object.assign(this, { sdk, recognize, prepare, action, translate, desktop, screenshot, shortcut, aiConversation, config });
     this.store = new DeviceStore(credentials);
     this.devices = new Map(); this.clients = new Set(); this.pressed = new Map(); this.pending = Promise.resolve();
     this.status = msg('status.connecting'); this.disposed = false;
@@ -34,12 +34,20 @@ export class DeviceManager {
     }
     this.onScreenshotNotice = message => { if (!this.disposed) this.publish({ type: 'notice', message }); };
     screenshot?.on('notice', this.onScreenshotNotice);
+    this.onShortcutTrigger = () => {
+      if (!this.disposed) void this.captureScreenshot('hotkey').catch(error => this.onScreenshotNotice(error.message));
+    };
+    this.onShortcutChange = value => { if (!this.disposed) this.publish({ type: 'screenshotShortcut', value }); };
+    shortcut?.on('trigger', this.onShortcutTrigger);
+    shortcut?.on('notice', this.onScreenshotNotice);
+    shortcut?.on('change', this.onShortcutChange);
     sdk.on('event', this.onEvent); sdk.on('fault', this.onFault);
   }
   async start() {
     if (this.started) return this.started;
     this.started = (async () => {
       try { this.desktop?.start?.(); } catch { /* Key press reports unsupported native presentation. */ }
+      try { await this.shortcut?.start(); } catch { this.onScreenshotNotice(msg('shortcut.unavailable')); }
       try { await this.sdk.start(); this.status = this.devices.size ? msg('status.connected') : msg('status.searching'); }
       catch (error) { this.status = error.message; }
       this.snapshot();
@@ -48,7 +56,7 @@ export class DeviceManager {
   }
   publish(event) {
     this.desktop?.event(event);
-    if (this.desktop && !['devices', 'notice'].includes(event.type)) return;
+    if (this.desktop && !['devices', 'notice', 'screenshotShortcut'].includes(event.type)) return;
     for (const queue of this.clients) {
       try { queue.push(event); } catch { queue.end(true); this.clients.delete(queue); if (!this.desktop) this.cancel(); }
     }
@@ -69,6 +77,7 @@ export class DeviceManager {
     try {
       signal.throwIfAborted(); await this.start();
       queue.push({ type: 'devices', ...this.view() });
+      if (this.shortcut) queue.push({ type: 'screenshotShortcut', value: await this.shortcut.state() });
       yield* queue;
     } finally {
       signal.removeEventListener('abort', abort); queue.end(true); this.clients.delete(queue);
@@ -237,6 +246,21 @@ export class DeviceManager {
     if (!this.screenshot?.permissions) throw new Error(msg('error.permission'));
     return this.screenshot.permissions(action);
   }
+  async screenshotShortcutState() {
+    if (this.disposed) throw new Error(msg('error.closed'));
+    if (!this.shortcut) return { supported: false, platform: 'other', binding: null, registered: false, error: '' };
+    return this.shortcut.state();
+  }
+  async setScreenshotShortcut(binding) {
+    if (this.disposed) throw new Error(msg('error.closed'));
+    if (!this.shortcut) throw new Error(msg('shortcut.unavailable'));
+    return this.shortcut.set(binding);
+  }
+  async pauseScreenshotShortcut(clientId, paused) {
+    if (this.disposed) throw new Error(msg('error.closed'));
+    if (!this.shortcut) throw new Error(msg('shortcut.unavailable'));
+    return this.shortcut.suspend(clientId, paused);
+  }
   async typingPermissions(action = 'check') {
     if (this.disposed) throw new Error(msg('error.closed'));
     if (!this.desktop?.permissions) throw new Error(msg('error.permission'));
@@ -392,6 +416,10 @@ export class DeviceManager {
     this.clients.clear(); this.owner = undefined;
     this.sdk.off('event', this.onEvent); this.sdk.off('fault', this.onFault);
     this.screenshot?.off('notice', this.onScreenshotNotice);
+    this.shortcut?.off('trigger', this.onShortcutTrigger);
+    this.shortcut?.off('notice', this.onScreenshotNotice);
+    this.shortcut?.off('change', this.onShortcutChange);
+    try { await this.shortcut?.close(); } catch { /* Release the native registration before the capture process. */ }
     this.aiConversation?.close();
     try { await this.screenshot?.close(); } catch { /* 截图进程退出失败不阻断设备和语音清理。 */ }
     await this.desktop?.close();

@@ -18,7 +18,10 @@ test('built client hides shared services, edits per-device preferences, and disp
   globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const registrations = new Map(); const cleanups = []; let remoteDisposed = false;
   const store = new ServiceStore(new MemoryCredentials());
-  let catalogCalls = 0, screenshotCalls = 0, finishScreenshot;
+  let catalogCalls = 0;
+  const shortcutCalls = [], pauseCalls = [], inputGuards = [];
+  let shortcutFailure = false;
+  let shortcutState = { supported: true, platform: 'win32', binding: null, registered: false, error: '' };
   const permissionCalls = [];
   let screenshotPermissions = { supported: false, screenRecording: true, accessibility: true, helperApp: '' };
   const typingPermissionCalls = [];
@@ -35,7 +38,14 @@ test('built client hides shared services, edits per-device preferences, and disp
   const api = {
     syncLocale: async () => true,
     watch: () => events,
-    captureScreenshot: () => { screenshotCalls++; return new Promise(resolve => { finishScreenshot = resolve; }); },
+    screenshotShortcut: async () => ({ ok: true, value: structuredClone(shortcutState) }),
+    setScreenshotShortcut: async binding => {
+      shortcutCalls.push(binding);
+      if (shortcutFailure) return { ok: false, error: { message: msg('shortcut.conflict') } };
+      shortcutState = { ...shortcutState, binding, registered: Boolean(binding) };
+      return { ok: true, value: structuredClone(shortcutState) };
+    },
+    pauseScreenshotShortcut: async (clientId, paused) => { pauseCalls.push({ clientId, paused }); return { ok: true, value: structuredClone(shortcutState) }; },
     screenshotPermissions: async action => { permissionCalls.push(action); return { ok: true, value: { ...screenshotPermissions } }; },
     typingPermissions: async action => { typingPermissionCalls.push(action); return { ok: true, value: { ...typingPermissions } }; },
     saveDevice: async (sn, revision, preferences) => {
@@ -47,15 +57,16 @@ test('built client hides shared services, edits per-device preferences, and disp
     catalog: async () => { catalogCalls++; return { ok: true, value: await store.catalog() }; },
   };
   const Button = ({ children, variant, size, icon, ...props }) => React.createElement('button', { type: 'button', ...props }, children);
-  const Modal = ({ open, title, children }) => open ? React.createElement('div', { role: 'dialog', 'aria-label': title }, children) : null;
+  const Modal = ({ open, title, children, footer, onClose, closeLabel }) => open ? React.createElement('div', { role: 'dialog', 'aria-label': title, onKeyDown: event => { if (event.key === 'Escape') onClose(); } }, React.createElement('button', { 'aria-label': closeLabel, onClick: onClose }, closeLabel), children, footer) : null;
   const Menu = ({ open, anchor, items, onSelect }) => React.createElement(React.Fragment, null, anchor,
     open && React.createElement('div', { role: 'menu' }, items.map(item => React.createElement('button', {
       key: item.id, role: 'menuitem', disabled: item.disabled, 'data-value': item.id, onClick: () => onSelect(item.id),
     }, item.label))));
   const Switch = ({ checked, onChange, label }) => React.createElement('button', { role: 'switch', 'aria-label': label, 'aria-checked': checked, onClick: () => onChange(!checked) });
-  let linkInputProps;
+  let linkInputProps, shortcutInputProps;
   const Input = props => {
     if (props['aria-label'] === '一键链接 URL') linkInputProps = props;
+    if (props.className === 'dsh-mouse-shortcut-input') shortcutInputProps = props;
     return React.createElement('input', props);
   };
   const IconChevronDownOutlineRegular = () => null;
@@ -63,7 +74,7 @@ test('built client hides shared services, edits per-device preferences, and disp
   const IconWarningOutlineRegular = () => null;
   let entry;
   const sandbox = { window: { __ModuleLoader__: { load: value => { entry = value; } } }, document: dom.window.document,
-    crypto: globalThis.crypto, URL, AbortController, setTimeout, clearTimeout, console, MutationObserver: dom.window.MutationObserver };
+    crypto: globalThis.crypto, URL, AbortController, setTimeout, clearTimeout, setInterval, clearInterval, console, MutationObserver: dom.window.MutationObserver };
   vm.runInNewContext(await readFile('dist/client.js', 'utf8'), sandbox);
   assert.equal(entry.id, '@sonicloud/dsh-sonicloud-device');
   const plugin = entry.factory(name => {
@@ -85,6 +96,8 @@ test('built client hides shared services, edits per-device preferences, and disp
         const teardowns = [];
         callback({
           slots: { inject: (name, fn) => { teardowns.push(fn()); }, register: record },
+          shortcuts: services.includes('shortcuts') ? { recording: async active => { inputGuards.push(active); } } : undefined,
+          effect: factory => { teardowns.push(factory()); },
         });
         return { dispose: () => { for (const teardown of teardowns.splice(0).reverse()) teardown?.(); } };
       },
@@ -96,7 +109,7 @@ test('built client hides shared services, edits per-device preferences, and disp
   const ctx = {
     locale, configForms: { get: () => form },
     effect: factory => { cleanups.push(factory()); },
-    remote: { $mount: async remote => { assert.equal(remote.descriptors.length, 12); return () => { remoteDisposed = true; }; } },
+    remote: { $mount: async remote => { assert.ok(remote.descriptors.some(item => item.method === 'setScreenshotShortcut')); return () => { remoteDisposed = true; }; } },
     inject: (services, callback) => { callback(scope); return { dispose: async () => { for (const cleanup of cleanups) await cleanup(); } }; },
   };
   const dispose = await plugin.apply(ctx);
@@ -117,36 +130,70 @@ test('built client hides shared services, edits per-device preferences, and disp
     await act(async () => overlayRoot.render(React.createElement(overlay.component, overlay.options.inject())));
     await act(async () => root.render(React.createElement(settings.component, { ...settings.options.inject() })));
     assert.match(dom.window.document.body.textContent, /暂无设备连接/);
-    const screenshotButton = () => dom.window.document.querySelector('[aria-label="开始截图"]');
+    const screenshotButton = () => dom.window.document.querySelector('[aria-label="设置快捷键"]');
+    assert.equal(dom.window.document.querySelector('[aria-label="开始截图"]'), null);
     await act(async () => screenshotButton().click());
-    assert.equal(screenshotCalls, 1);
-    assert.equal(screenshotButton().disabled, true);
+    assert.equal(pauseCalls.at(-1).paused, true);
+    assert.equal(inputGuards.at(-1), true);
+    assert.ok(dom.window.document.querySelector('[role="dialog"][aria-label="设置截图快捷键"]'));
+    const shortcutInput = () => dom.window.document.querySelector('[aria-label="按下组合键"]');
+    await act(async () => shortcutInputProps.onKeyDown({ key: 's', code: 'KeyS', ctrlKey: true, shiftKey: true, preventDefault() {}, stopPropagation() {} }));
+    assert.match(shortcutInput().value, /Ctrl.*Shift.*S/);
+    for (const ignored of [{ key: 'a', code: 'KeyA', ctrlKey: true, repeat: true }, { key: 'a', code: 'KeyA', ctrlKey: true, isComposing: true }]) {
+      await act(async () => shortcutInputProps.onKeyDown(ignored));
+      assert.match(shortcutInput().value, /Ctrl.*Shift.*S/);
+    }
+    const dialogButton = label => [...dom.window.document.querySelectorAll('[role="dialog"] button')].find(button => button.textContent === label);
+    shortcutFailure = true;
+    await act(async () => dialogButton('保存').click());
+    assert.ok(shortcutInput(), '保存冲突时保留录入弹窗');
+    assert.match(shortcutInput().value, /Ctrl.*Shift.*S/);
+    assert.equal(dom.window.document.querySelector('.dsh-mouse-shortcut-value').textContent, '未设置');
+    shortcutFailure = false;
+    await act(async () => dialogButton('保存').click());
+    assert.equal(dom.window.document.querySelector('[role="dialog"]'), null);
+    assert.equal(pauseCalls.at(-1).paused, false);
+    assert.equal(inputGuards.at(-1), false);
+    assert.deepEqual(JSON.parse(JSON.stringify(shortcutCalls.at(-1))), { code: 'KeyS', modifiers: ['Control', 'Shift'] });
+    assert.match(dom.window.document.querySelector('.dsh-mouse-shortcut-value').textContent, /Ctrl.*Shift.*S/);
     await act(async () => screenshotButton().click());
-    assert.equal(screenshotCalls, 1);
-    await act(async () => finishScreenshot({ ok: true, value: true }));
-    assert.equal(screenshotButton().disabled, false);
+    await act(async () => dialogButton('清除').click());
+    assert.equal(shortcutCalls.at(-1), null);
+    assert.equal(dom.window.document.querySelector('.dsh-mouse-shortcut-value').textContent, '未设置');
     const permissionController = settings.options.inject().controller;
+    shortcutState.platform = 'darwin';
+    await act(async () => permissionController.refreshScreenshotShortcut());
+    await act(async () => screenshotButton().click());
+    const suggested = [...dom.window.document.querySelectorAll('[role="dialog"] button')].find(button => /使用推荐组合/.test(button.textContent));
+    assert.match(suggested.textContent, /⇧.*⌘.*S/);
+    await act(async () => suggested.click());
+    await act(async () => dialogButton('保存').click());
+    assert.deepEqual(JSON.parse(JSON.stringify(shortcutCalls.at(-1))), { code: 'KeyS', modifiers: ['Shift', 'Meta'] });
     typingPermissions = { supported: true, accessibility: false, helperApp: '/cache/Sonicloud Voice.app' };
     await act(async () => permissionController.refreshTypingPermissions());
     assert.match(dom.window.document.querySelector('[aria-label="打字上屏权限"]').textContent, /Sonicloud Voice.*待授权/s);
     assert.equal(screenshotButton().disabled, false);
+    const screenshotRow = screenshotButton().closest('.dsh-mouse-row'), reset = dom.window.document.querySelector('.dsh-mouse-reset'), permissionsSection = dom.window.document.querySelector('.dsh-mouse-permissions');
+    assert.ok(screenshotRow.compareDocumentPosition(reset) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.ok(reset.compareDocumentPosition(permissionsSection) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
     await act(async () => dom.window.document.querySelector('[aria-label="授权打字辅助功能"]').click());
     assert.equal(typingPermissionCalls.at(-1), 'accessibility');
     assert.match(dom.window.document.querySelector('[aria-label="打字上屏权限"]').textContent, /仍可识别并复制文字/);
     typingPermissions.accessibility = true;
-    await act(async () => dom.window.document.querySelector('[aria-label="重新检查打字权限"]').click());
+    await act(async () => dom.window.document.querySelector('[aria-label="重新检查"]').click());
     assert.equal(typingPermissionCalls.at(-1), 'refresh');
     assert.equal(dom.window.document.querySelector('[aria-label="授权打字辅助功能"]'), null);
+    assert.equal(dom.window.document.querySelector('[aria-label="打字上屏权限"] .is-granted').textContent, '✓已授权');
     screenshotPermissions = { supported: true, screenRecording: false, accessibility: false, helperApp: '/cache/screenhelper.app' };
     await act(async () => permissionController.refreshScreenshotPermissions());
-    assert.equal(screenshotButton().disabled, true);
-    assert.match(dom.window.document.querySelector('[aria-label="截图权限"]').textContent, /screenhelper.*屏幕录制：待授权/s);
+    assert.equal(screenshotButton().disabled, false, '未获截图权限仍可设置快捷键');
+    assert.match(dom.window.document.querySelector('[aria-label="截图权限"]').textContent, /screenhelper.*待授权/s);
     await act(async () => dom.window.document.querySelector('[aria-label="授权屏幕录制"]').click());
     assert.equal(permissionCalls.at(-1), 'screen');
-    assert.equal(screenshotButton().disabled, true);
+    assert.equal(dom.window.document.querySelectorAll('[aria-label="截图权限"] .is-granted').length, 0, '请求受理不伪造已授权');
     assert.match(dom.window.document.querySelector('[aria-label="截图权限"]').textContent, /系统弹窗/);
     screenshotPermissions.screenRecording = true;
-    await act(async () => dom.window.document.querySelector('[aria-label="重新检查截图权限"]').click());
+    await act(async () => dom.window.document.querySelector('[aria-label="重新检查"]').click());
     assert.equal(permissionCalls.at(-1), 'refresh');
     assert.equal(screenshotButton().disabled, false);
     assert.equal(dom.window.document.querySelector('[aria-label="授权屏幕录制"]'), null);
@@ -159,6 +206,7 @@ test('built client hides shared services, edits per-device preferences, and disp
     typingPermissions = { supported: false, accessibility: true, helperApp: '' };
     await act(async () => permissionController.refreshTypingPermissions());
     assert.equal(dom.window.document.querySelector('[aria-label="打字上屏权限"]'), null);
+    assert.equal(dom.window.document.querySelector('.dsh-mouse-permissions'), null);
     assert.doesNotMatch(dom.window.document.body.textContent, /共享语音服务|语音服务 ·|声云 ASR|添加 ASR 服务/);
     const sidebarSwitch = () => dom.window.document.querySelector('[aria-label="侧边栏"]');
     assert.equal(sidebarSwitch().getAttribute('aria-checked'), 'true');

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Support configuring, saving and clearing a global screenshot shortcut on Windows and macOS. No shortcut is bound by default; conflicts or save failures preserve the previous setting, and disabling the plugin or quitting Harness releases the registration.
+
+### Changed
+
+- Move screenshot settings above Restore Defaults and replace Start Screenshot with Set Shortcut. Restoring defaults also clears this computer's screenshot shortcut without revoking system permissions.
+- Group macOS permission guidance below Restore Defaults with consistent typography, spacing and status indicators. Hide request buttons for granted permissions, retain the existing system authorization flow for missing permissions, and use Check Again consistently.
+
 ## 0.1.4 - 2026-11-26
 
 ### Added
