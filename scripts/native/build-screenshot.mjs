@@ -63,12 +63,16 @@ const target = join(native, 'win32-x64/screenhelper.exe');
 await copyFile(join(output, 'screenhelper.exe'), target);
 // [I18N-3] 1.3.0 helper 启动自举装载 exe 同目录 i18n/ 的 screentool-i18n/1 JSON，
 // 补齐宿主语言中 helper 无内置 .qm 的语种（西/法/德）；与 macOS 构建共用资源。
+const i18nFiles = [];
 {
   const i18nSource = join(native, 'helper-i18n');
   const i18nTarget = join(native, 'win32-x64/i18n');
   await mkdir(i18nTarget, { recursive: true });
   const names = (await readdir(i18nSource)).filter(name => name.endsWith('.json'));
-  for (const name of names) await copyFile(join(i18nSource, name), join(i18nTarget, name));
+  for (const name of names) {
+    await copyFile(join(i18nSource, name), join(i18nTarget, name));
+    i18nFiles.push({ path: `win32-x64/i18n/${name}`, sha256: sha256(await readFile(join(i18nTarget, name))) });
+  }
   console.log(`外部翻译目录已并入：${names.join(', ')}`);
 }
 const manifestPath = join(native, 'SOURCE.json');
@@ -85,6 +89,15 @@ manifest.derived = {
   tests,
 };
 original.sha256 = outputHash;
+// 三语目录与二进制同受 SOURCE.json 哈希与发布清单守护（tests/screenshot-assets.test.mjs）。
+for (const entry of i18nFiles) {
+  const existing = manifest.files.find(file => file.path === entry.path);
+  if (existing) existing.sha256 = entry.sha256; else manifest.files.push(entry);
+}
+manifest.files.sort((a, b) => {
+  const left = a.path.toLowerCase(), right = b.path.toLowerCase();
+  return left < right ? -1 : left > right ? 1 : 0;
+});
 await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 await writeFile(join(work, 'build-receipt.json'), JSON.stringify({ source: upstream, work, derived: manifest.derived }, null, 2) + '\n');
 console.log(`已构建并替换 ${relative(root, target)}（${outputHash}）；构建记录：${relative(root, join(work, 'build-receipt.json'))}`);

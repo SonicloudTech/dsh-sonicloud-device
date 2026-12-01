@@ -25,6 +25,18 @@
       "sha256": "867546fae26624dd9ee66e3773f34d01b6e52dd16e4ea73c964cc384c3d68025"
     },
     {
+      "path": "win32-x64/i18n/de.json",
+      "sha256": "9ab8181d7fc2eb5685a7d3986a76e2ca827f3167dd99b46878a09e957b486d94"
+    },
+    {
+      "path": "win32-x64/i18n/es.json",
+      "sha256": "70432ad907cf0864f2e6c187ad888370882bcaa4dbe2e3908999d8c58d672be5"
+    },
+    {
+      "path": "win32-x64/i18n/fr.json",
+      "sha256": "483a9ad4eb610c5676425a2f4f926c471477512d7fc5e3f055c23f998326bac5"
+    },
+    {
       "path": "win32-x64/iconengines/qsvgicon.dll",
       "sha256": "42dde60befcf1d9f96b8366a9988626b97d7d0d829ebea32f756d6ecd9ea99a8"
     },

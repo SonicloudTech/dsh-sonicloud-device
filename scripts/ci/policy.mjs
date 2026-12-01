@@ -137,6 +137,8 @@ export const requiredFiles = [
   'native/screenshot/patches/macos/upstream-files.json',
   'native/screenshot/patches/upstream-files.json',
   'native/screenshot/win32-x64/screentool.dll', 'native/screenshot/win32-x64/screenhelper.exe',
+  'native/screenshot/win32-x64/i18n/de.json', 'native/screenshot/win32-x64/i18n/es.json',
+  'native/screenshot/win32-x64/i18n/fr.json',
   'native/screenshot/win32-x64/Qt5Core.dll', 'native/screenshot/win32-x64/Qt5Gui.dll',
   'native/screenshot/win32-x64/Qt5Widgets.dll', 'native/screenshot/win32-x64/Qt5Network.dll',
   'native/screenshot/win32-x64/Qt5Svg.dll', 'native/screenshot/win32-x64/PixPinScrollCapture.dll',
