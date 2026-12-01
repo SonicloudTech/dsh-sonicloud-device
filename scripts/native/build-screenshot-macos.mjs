@@ -151,9 +151,9 @@ await copyFile(builtHelper, helper); await chmod(helper, 0o755);
 // [I18N-3] 宿主语言中 helper 无内置 .qm 的语种（西/法/德）由 screentool-i18n/1 JSON
 // 补齐，helper 启动自举装载（helper_main 读 MacOS/i18n）。Contents/MacOS 只能放
 // 可执行（strict 深度签名拒绝其下数据文件），故资源落 Resources/i18n 并以软链满足
-// 读取路径；均在签名前落位，纳入 CodeResources 封印。
+// 读取路径；均在签名前落位，纳入 CodeResources 封印。与 Windows 构建共用资源。
 {
-  const i18nSource = join(native, 'macos-i18n');
+  const i18nSource = join(native, 'helper-i18n');
   if (existsSync(i18nSource)) {
     const i18nTarget = join(app, 'Contents/Resources/i18n');
     await mkdir(i18nTarget, { recursive: true });

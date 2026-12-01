@@ -109,7 +109,8 @@ export class ScreenshotService extends EventEmitter {
     let child;
     try {
       const forkOptions = { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [], windowsHide: true,
-        env: { ...process.env, ...(this.platform === 'darwin' && this.locale ? { SCREENTOOL_LANG: this.locale } : {}) } };
+        // helper 出生语言（1.3.0 HelperConfig 读 SCREENTOOL_LANG；1.2.2 忽略，跨平台无害）
+        env: { ...process.env, ...(this.locale ? { SCREENTOOL_LANG: this.locale } : {}) } };
       child = this.launch(fileURLToPath(new URL('./screenshot-worker.mjs', import.meta.url)),
         [paths.libraryPath, paths.helperPath], forkOptions);
     } catch { throw new Error(msg('error.screenshot')); }

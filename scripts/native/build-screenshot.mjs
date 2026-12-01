@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { cp, copyFile, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,10 +13,11 @@ for (let i = 0; i < args.length; i++) {
   options[args[i].slice(2)] = args[++i];
 }
 if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('此脚本仅构建 Windows x64；macOS 请运行 scripts/native/build-screenshot-macos.mjs');
-if (!options.source) throw new Error('请通过 --source 指定原始 ScreenTool 1.2.2 源码，不修改该目录');
+if (!options.source) throw new Error('请通过 --source 指定原始 ScreenTool 1.3.0 源码（厂商 test 分支 e379887），不修改该目录');
 const upstream = resolve(options.source);
 const native = join(root, 'native/screenshot');
-const patch = join(native, 'patches/hide-cloud-actions.patch');
+// macOS 与 Windows 共用 1.3.0 适配版补丁，单一来源维护。
+const patch = join(native, 'patches/macos/hide-cloud-actions.patch');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const sourceFiles = JSON.parse(await readFile(join(native, 'patches/upstream-files.json'), 'utf8'));
 for (const file of sourceFiles) {
@@ -27,7 +28,7 @@ await mkdir(join(root, 'work'), { recursive: true });
 const work = await mkdtemp(join(root, 'work/screenshot-helper-'));
 const source = join(work, 'source'), build = join(work, 'build');
 await mkdir(source);
-for (const name of ['CMakeLists.txt', 'helper_main.cpp', 'core', 'ipc', 'client', 'host', 'demo', 'res', 'tests', 'translations'])
+for (const name of ['CMakeLists.txt', 'helper_main.cpp', 'core', 'ipc', 'client', 'host', 'demo', 'res', 'tests'])
   await cp(join(upstream, name), join(source, name), { recursive: true });
 for (const name of ['include', 'windows/x64'])
   await cp(join(upstream, 'pixpin', name), join(source, 'pixpin', name), { recursive: true });
@@ -60,14 +61,25 @@ for (const test of ['test_cloud_actions', 'test_helper_config']) {
 }
 const target = join(native, 'win32-x64/screenhelper.exe');
 await copyFile(join(output, 'screenhelper.exe'), target);
+// [I18N-3] 1.3.0 helper 启动自举装载 exe 同目录 i18n/ 的 screentool-i18n/1 JSON，
+// 补齐宿主语言中 helper 无内置 .qm 的语种（西/法/德）；与 macOS 构建共用资源。
+{
+  const i18nSource = join(native, 'helper-i18n');
+  const i18nTarget = join(native, 'win32-x64/i18n');
+  await mkdir(i18nTarget, { recursive: true });
+  const names = (await readdir(i18nSource)).filter(name => name.endsWith('.json'));
+  for (const name of names) await copyFile(join(i18nSource, name), join(i18nTarget, name));
+  console.log(`外部翻译目录已并入：${names.join(', ')}`);
+}
 const manifestPath = join(native, 'SOURCE.json');
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 const outputHash = sha256(await readFile(target));
 const original = manifest.files.find(file => file.path === 'win32-x64/screenhelper.exe');
 manifest.derived = {
-  patch: 'patches/hide-cloud-actions.patch', patchSha256: sha256(await readFile(patch)),
+  patch: 'patches/macos/hide-cloud-actions.patch', patchSha256: sha256(await readFile(patch)),
   upstreamFiles: 'patches/upstream-files.json',
   upstreamBinarySha256: manifest.derived?.upstreamBinarySha256 ?? original.sha256,
+  helperSource: { commit: 'e379887', version: '1.3.0' },
   output: 'win32-x64/screenhelper.exe', outputSha256: outputHash,
   build: 'Windows x64 / Qt 5.15.2 / MSVC 2022 / Release',
   tests,

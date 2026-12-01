@@ -82,7 +82,7 @@
     },
     {
       "path": "win32-x64/screenhelper.exe",
-      "sha256": "f3ddba8434f807e4b53e65cd842a2d79c2e921bdcfa8de30aec389d2c4f780b8"
+      "sha256": "a0ae13003088a750607b7a3a3981bacfec0384134b087ffeabf4f7b6d6fe5c81"
     },
     {
       "path": "win32-x64/screentool.dll",
@@ -98,12 +98,16 @@
     }
   ],
   "derived": {
-    "patch": "patches/hide-cloud-actions.patch",
-    "patchSha256": "886fd6810b7c467d747d66876fa043eaafc486bf6d0fa5ed0cbfce081b9e0bf5",
+    "patch": "patches/macos/hide-cloud-actions.patch",
+    "patchSha256": "99b92a6ce2274f456af96092342edf9b63385ddae432bcee072e1aff1558b04e",
     "upstreamFiles": "patches/upstream-files.json",
     "upstreamBinarySha256": "c0d05cc76e865c838374fd76c58675768e9e9a5dd0bc466a0c7652f43ade5bf2",
+    "helperSource": {
+      "commit": "e379887",
+      "version": "1.3.0"
+    },
     "output": "win32-x64/screenhelper.exe",
-    "outputSha256": "f3ddba8434f807e4b53e65cd842a2d79c2e921bdcfa8de30aec389d2c4f780b8",
+    "outputSha256": "a0ae13003088a750607b7a3a3981bacfec0384134b087ffeabf4f7b6d6fe5c81",
     "build": "Windows x64 / Qt 5.15.2 / MSVC 2022 / Release",
     "tests": [
       {
@@ -114,7 +118,7 @@
       },
       {
         "name": "test_helper_config",
-        "passed": 8,
+        "passed": 9,
         "failed": 0,
         "skipped": 0
       }

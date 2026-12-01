@@ -25,6 +25,6 @@ test('macOS 截图补丁集、源码清单与发布清单一致，Windows 构建
   const macos = await readFile(new URL('../scripts/native/build-screenshot-macos.mjs', import.meta.url), 'utf8');
   assert.ok(macos.includes("'patches/macos'") && macos.includes('macosSource.patches'), 'macOS 构建脚本未使用 macOS 补丁集');
   const windows = await readFile(new URL('../scripts/native/build-screenshot.mjs', import.meta.url), 'utf8');
-  assert.ok(windows.includes("'patches/hide-cloud-actions.patch'") && windows.includes("'patches/upstream-files.json'"));
-  assert.ok(!windows.includes('patches/macos'), 'Windows 构建不应引用 macOS 补丁集');
+  assert.ok(windows.includes("'patches/macos/hide-cloud-actions.patch'") && windows.includes("'patches/upstream-files.json'"), 'Windows 构建须使用与 macOS 同源的 1.3.0 补丁');
+  assert.ok(!windows.includes("'patches/hide-cloud-actions.patch'"), 'Windows 构建不应再引用 1.2.2 时期补丁');
 });
