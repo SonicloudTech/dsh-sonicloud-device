@@ -38,3 +38,10 @@
 - subject：中文祈使语气，不加句号，不超过 72 字符。
 - body 可选：与标题空一行，说明原因和改动，每行不超过 72 字符。
 - 一个逻辑变更对应一个 commit。
+
+## 分支与推送
+
+- 日常开发提交在本地 `main` 分支；推送一律 `git push origin main:refs/heads/dev`，不直接推送远端 `main`。
+- 远端 `main` 仅在正式发版（dev 合并回 main，触发 npm Trusted Publisher 发布）时更新。
+- 发版准备提交（`chore(release)`）须同时满足：CHANGELOG 日期使用两位月日的 ISO 8601 格式；`package.json` 与 `package-lock.json`（根及 `packages[""]` 两处）版本一致。
+- 推送后确认 GitHub Actions「构建与发布」运行结果。
