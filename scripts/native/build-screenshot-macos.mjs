@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, copyFile, cp, lstat, mkdir, mkdtemp, open, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, lstat, mkdir, mkdtemp, open, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -148,16 +148,18 @@ for (const file of machoFiles) {
 }
 await writeFile(join(work, 'vendor-baseline.json'), JSON.stringify(Object.fromEntries(vendorBaseline), null, 2) + '\n');
 await copyFile(builtHelper, helper); await chmod(helper, 0o755);
-// [I18N-3] helper 同目录 i18n/：宿主语言中 helper 无内置 .qm 的语种（西/法/德）
-// 由 screentool-i18n/1 JSON 补齐，helper 启动时自举装载（helper_main 的声明式目录）。
-// 在签名前落位，纳入 CodeResources 封印。
+// [I18N-3] 宿主语言中 helper 无内置 .qm 的语种（西/法/德）由 screentool-i18n/1 JSON
+// 补齐，helper 启动自举装载（helper_main 读 MacOS/i18n）。Contents/MacOS 只能放
+// 可执行（strict 深度签名拒绝其下数据文件），故资源落 Resources/i18n 并以软链满足
+// 读取路径；均在签名前落位，纳入 CodeResources 封印。
 {
   const i18nSource = join(native, 'macos-i18n');
   if (existsSync(i18nSource)) {
-    const i18nTarget = join(dirname(helper), 'i18n');
+    const i18nTarget = join(app, 'Contents/Resources/i18n');
     await mkdir(i18nTarget, { recursive: true });
     const names = (await readdir(i18nSource)).filter(name => name.endsWith('.json'));
     for (const name of names) await copyFile(join(i18nSource, name), join(i18nTarget, name));
+    await symlink('../Resources/i18n', join(dirname(helper), 'i18n'));
     console.log(`外部翻译目录已并入：${names.join(', ')}`);
   }
 }

@@ -22,7 +22,7 @@
   "files": [
     {
       "path": "darwin-arm64/screentool-macos-1.2.2.zip",
-      "sha256": "8d5be32c4ca521abe7859f768f6c9a70a52eca8e8d145694618f24bab3d08b83"
+      "sha256": "867546fae26624dd9ee66e3773f34d01b6e52dd16e4ea73c964cc384c3d68025"
     },
     {
       "path": "win32-x64/iconengines/qsvgicon.dll",
@@ -123,8 +123,8 @@
   "derivedMacos": {
     "upstreamArchiveSha256": "72c9d253e0e5789e86ded113d00d07d7247cb234151dccf9baf7577a42d6ea16",
     "output": "darwin-arm64/screentool-macos-1.2.2.zip",
-    "outputSha256": "8d5be32c4ca521abe7859f768f6c9a70a52eca8e8d145694618f24bab3d08b83",
-    "helperSha256": "9c1481d14a2b7ec022ad6514af17d3befd5e042ed29fca38990999c7a09670b6",
+    "outputSha256": "867546fae26624dd9ee66e3773f34d01b6e52dd16e4ea73c964cc384c3d68025",
+    "helperSha256": "52e5a5de8ce4a9dca62d79e29cdc4ffb30517d063fce420ae6c2cf974eb12dc1",
     "preservedClientSha256": "f085323a3a17b3458b126b21c60372659022b33ebfa1e175434060d8a8a085e5",
     "qtVersion": "6.2.4",
     "deploymentTarget": "26.0",
