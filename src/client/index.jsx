@@ -23,6 +23,16 @@ export async function apply(ctx) {
     ui = ctx.inject(['remote.asr', 'slots'], scope => {
       const api = scope.remote.asr;
       const controller = new DeviceController(api, { locale });
+      // 新宿主提供原生录入保护；可选注入保持旧宿主兼容，不接触私有 preload API。
+      scope.inject(['shortcuts'], shortcutScope => {
+        if (typeof shortcutScope.shortcuts?.recording !== 'function') return;
+        const guard = active => shortcutScope.shortcuts.recording(active);
+        controller.shortcutInputGuard = guard;
+        shortcutScope.effect(() => () => {
+          if (controller.shortcutInputGuard === guard) controller.shortcutInputGuard = undefined;
+          void controller.endShortcutRecording();
+        });
+      });
       scope.effect(() => {
         const style = document.createElement('style'); style.textContent = css;
         style.dataset.dshAsr = ''; document.head.append(style);

@@ -22,7 +22,19 @@
   "files": [
     {
       "path": "darwin-arm64/screentool-macos-1.2.2.zip",
-      "sha256": "7da241467ded4df1dbf59052c70c0f238c13b60de5e9f698a888e6ff7a5b52a6"
+      "sha256": "867546fae26624dd9ee66e3773f34d01b6e52dd16e4ea73c964cc384c3d68025"
+    },
+    {
+      "path": "win32-x64/i18n/de.json",
+      "sha256": "9ab8181d7fc2eb5685a7d3986a76e2ca827f3167dd99b46878a09e957b486d94"
+    },
+    {
+      "path": "win32-x64/i18n/es.json",
+      "sha256": "70432ad907cf0864f2e6c187ad888370882bcaa4dbe2e3908999d8c58d672be5"
+    },
+    {
+      "path": "win32-x64/i18n/fr.json",
+      "sha256": "483a9ad4eb610c5676425a2f4f926c471477512d7fc5e3f055c23f998326bac5"
     },
     {
       "path": "win32-x64/iconengines/qsvgicon.dll",
@@ -82,7 +94,7 @@
     },
     {
       "path": "win32-x64/screenhelper.exe",
-      "sha256": "f3ddba8434f807e4b53e65cd842a2d79c2e921bdcfa8de30aec389d2c4f780b8"
+      "sha256": "a0ae13003088a750607b7a3a3981bacfec0384134b087ffeabf4f7b6d6fe5c81"
     },
     {
       "path": "win32-x64/screentool.dll",
@@ -98,12 +110,16 @@
     }
   ],
   "derived": {
-    "patch": "patches/hide-cloud-actions.patch",
-    "patchSha256": "886fd6810b7c467d747d66876fa043eaafc486bf6d0fa5ed0cbfce081b9e0bf5",
+    "patch": "patches/macos/hide-cloud-actions.patch",
+    "patchSha256": "99b92a6ce2274f456af96092342edf9b63385ddae432bcee072e1aff1558b04e",
     "upstreamFiles": "patches/upstream-files.json",
     "upstreamBinarySha256": "c0d05cc76e865c838374fd76c58675768e9e9a5dd0bc466a0c7652f43ade5bf2",
+    "helperSource": {
+      "commit": "e379887",
+      "version": "1.3.0"
+    },
     "output": "win32-x64/screenhelper.exe",
-    "outputSha256": "f3ddba8434f807e4b53e65cd842a2d79c2e921bdcfa8de30aec389d2c4f780b8",
+    "outputSha256": "a0ae13003088a750607b7a3a3981bacfec0384134b087ffeabf4f7b6d6fe5c81",
     "build": "Windows x64 / Qt 5.15.2 / MSVC 2022 / Release",
     "tests": [
       {
@@ -114,19 +130,17 @@
       },
       {
         "name": "test_helper_config",
-        "passed": 8,
+        "passed": 9,
         "failed": 0,
         "skipped": 0
       }
     ]
   },
   "derivedMacos": {
-    "patch": "patches/hide-cloud-actions.patch",
-    "patchSha256": "886fd6810b7c467d747d66876fa043eaafc486bf6d0fa5ed0cbfce081b9e0bf5",
     "upstreamArchiveSha256": "72c9d253e0e5789e86ded113d00d07d7247cb234151dccf9baf7577a42d6ea16",
     "output": "darwin-arm64/screentool-macos-1.2.2.zip",
-    "outputSha256": "7da241467ded4df1dbf59052c70c0f238c13b60de5e9f698a888e6ff7a5b52a6",
-    "helperSha256": "3eba261e2f25dc3173eae1198c2a5e77750f6aa16a1ea46c1f80e83e33c26a3d",
+    "outputSha256": "867546fae26624dd9ee66e3773f34d01b6e52dd16e4ea73c964cc384c3d68025",
+    "helperSha256": "52e5a5de8ce4a9dca62d79e29cdc4ffb30517d063fce420ae6c2cf974eb12dc1",
     "preservedClientSha256": "f085323a3a17b3458b126b21c60372659022b33ebfa1e175434060d8a8a085e5",
     "qtVersion": "6.2.4",
     "deploymentTarget": "26.0",
@@ -148,7 +162,7 @@
       },
       {
         "name": "test_helper_config",
-        "passed": 8,
+        "passed": 9,
         "failed": 0,
         "skipped": 0,
         "report": "test_helper_config.txt"
@@ -202,17 +216,34 @@
         "reason": "原包既有的开发机构建备用路径；文件未修改，不依赖该路径解析包内组件"
       }
     ],
-    "baseArchiveSha256": "72c9d253e0e5789e86ded113d00d07d7247cb234151dccf9baf7577a42d6ea16",
+    "baseArchiveSha256": "7da241467ded4df1dbf59052c70c0f238c13b60de5e9f698a888e6ff7a5b52a6",
     "appliedPatches": [
       {
-        "path": "patches/hide-cloud-actions.patch",
-        "sha256": "886fd6810b7c467d747d66876fa043eaafc486bf6d0fa5ed0cbfce081b9e0bf5"
+        "path": "patches/macos/mac-clang-compat.patch",
+        "sha256": "f3ecb76ff6449548a11a8fef84f73b7534036311e1985ec728ec535f22646ab8"
       },
       {
-        "path": "patches/mac-permissions.patch",
-        "sha256": "fe78d3d86680b0cc7d273c454f895e6dd98d6750a727621eddee90b1ad2b82a9"
+        "path": "patches/macos/hide-cloud-actions.patch",
+        "sha256": "99b92a6ce2274f456af96092342edf9b63385ddae432bcee072e1aff1558b04e"
+      },
+      {
+        "path": "patches/macos/mac-permissions.patch",
+        "sha256": "c261010dfb7d9b28e419afeaa2e093bbc53e8d40c351e9e927d8f5751624e6ae"
+      },
+      {
+        "path": "patches/macos/mac-ui-focus.patch",
+        "sha256": "c497da1f70df713e875ce61158d8cc370629065d7f3ece2b6a3923d2a8c7f85a"
+      },
+      {
+        "path": "patches/macos/mac-color-panel.patch",
+        "sha256": "ba96a1274f50c481b8ab6ee93e892dd68ce0fea96926d87765419101f818d421"
       }
     ],
-    "permissionPreflight": true
+    "permissionPreflight": true,
+    "helperSource": {
+      "commit": "e379887",
+      "tree": "358b36b9908bd0a666e5088ff2ffabdd39fbae0a",
+      "version": "1.3.0"
+    }
   }
 }

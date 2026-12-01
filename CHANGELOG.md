@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Support configuring, saving and clearing a global screenshot shortcut on Windows and macOS. No shortcut is bound by default; conflicts or save failures preserve the previous setting, and disabling the plugin or quitting Harness releases the registration.
+
+### Changed
+
+- Move screenshot settings above Restore Defaults and replace Start Screenshot with Set Shortcut. Restoring defaults also clears this computer's screenshot shortcut without revoking system permissions.
+- Group macOS permission guidance below Restore Defaults with consistent typography, spacing and status indicators. Hide request buttons for granted permissions, retain the existing system authorization flow for missing permissions, and use Check Again consistently.
+- Migrate the macOS screenshot component to the vendor 1.3.0 baseline (helper 1.3.0 with a multilingual capture UI) and replace the shipped macOS archive with a Developer ID rebuild; the Windows screenshot helper moves to the same 1.3.0 source baseline, sharing the macOS cloud-action patch and the Spanish/French/German translation catalog, with all other Windows build inputs and artifacts unchanged.
+- The screenshot UI now follows the host language (previously fixed to Chinese): delivered when the worker starts and hot-switched on change, with the effective language reported back through language events; Spanish, French and German are covered by a bundled external translation catalog for languages the helper does not ship built-in.
+
+### Fixed
+
+- Fix text not appearing in macOS screenshot annotations: the toolbar popups (font size, pen width, zoom) and the pin-edit toolbar no longer steal keyboard focus.
+- Fix the Dock showing through the macOS capture overlay and Chinese input-method candidates not appearing: the overlay now uses native full screen so the system hides the Dock and candidates and system panels stay visible.
+- Fix macOS scrolling screenshots producing a black stitched result with a region that could not scroll: scrolling capture now leaves native full screen, waits for the Space switch to finish, and then starts the original scrolling session.
+- Fix macOS pinned screenshots hiding when clicking another app or the desktop with no way to bring them back: pin windows no longer hide when the app loses focus, and the always-on-top toggle switches natively in place.
+- Fix the macOS screenshot shortcut worker being registered as an activatable app: it no longer disturbs the host window (the renderer was being killed) and no longer creates a second Dock icon.
+
 ## 0.1.4 - 2026-11-26
 
 ### Added

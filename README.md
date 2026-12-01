@@ -35,11 +35,11 @@ On macOS, initial activation and reconnection check typing and screenshot permis
 | Voice translation | Choose source and target languages and assign Voice Translation to the voice or M button. Hold to speak, then release to insert the translation |
 | Voice search | Assign Voice Search to the M button and choose Baidu, Bing, or Google. Speak your query and release to search |
 | AI conversations | Hold the AI button to speak, then release to fill a Harness conversation. Auto-send is enabled by default and can be turned off in settings |
-| Screenshots | Press the mouse capture button or click Start Screenshot in Sonicloud Devices, then select a region to annotate, copy, save, pin, or capture scrolling content |
+| Screenshots | Press the mouse capture button, or set and use a screenshot shortcut in Sonicloud Devices, then select a region to annotate, copy, save, pin, or capture scrolling content |
 | Buttons and sensitivity | Assign Enter, Backspace, Open Link, or other actions to the M button, and adjust mouse DPI |
 | Multiple mice | View each mouse's connection, battery level, and serial number, and save its language, button, and sensitivity settings separately |
 
-Manage these options in **Settings → Sonicloud Devices**. Changes save automatically. **Restore Defaults** resets only the current mouse, and reconnecting restores its saved settings. The left navigation bar also shows a **Sonicloud Devices** panel with the same device management UI by default; use the Sidebar switch on the Sonicloud Devices title row to hide or restore it. Hiding the panel does not affect the settings page.
+Manage these options in **Settings → Sonicloud Devices**. Changes save automatically. **Restore Defaults** resets the current mouse and clears this computer's screenshot shortcut without revoking system permissions. Reconnecting restores the saved settings. The left navigation bar also shows a **Sonicloud Devices** panel with the same device management UI by default; use the Sidebar switch on the Sonicloud Devices title row to hide or restore it. Hiding the panel does not affect the settings page.
 
 ![Sonicloud Devices settings showing mouse information, voice typing, translation, and DPI options](docs/images/sonicloud-device.png)
 
@@ -47,7 +47,7 @@ Manage these options in **Settings → Sonicloud Devices**. Changes save automat
 
 ### First-time permissions on macOS
 
-After enabling the plugin, open **Sonicloud Devices** and grant the permissions you need:
+After enabling the plugin, open **Sonicloud Devices** and check **System Permissions** below **Restore Defaults**. This section appears only on macOS. Granted permissions show **Granted**; missing permissions offer **Grant Access**.
 
 | Component | Permission and purpose |
 | --- | --- |
@@ -55,7 +55,7 @@ After enabling the plugin, open **Sonicloud Devices** and grant the permissions 
 | screenhelper | Screen Recording: required for screenshots; the capture overlay stays closed until permission is granted |
 | screenhelper | Accessibility: optional for automatic scrolling; regular screenshots and manual scrolling remain available |
 
-Click the corresponding **Authorize** button to let that component request permission. Confirm manually in the system prompt or **System Settings → Privacy & Security**, then click **Authorized, Check Again**. If a component is missing from the list, expand its location in the page and add it by that path. The plugin checks and guides setup; it never confirms system permissions for you.
+Click the corresponding **Grant Access** button to let that component request permission. Confirm manually in the system prompt or **System Settings → Privacy & Security**, then click **Check Again**. If a component is missing from the list, expand its location in the page and add it by that path. The plugin checks and guides setup; it never confirms system permissions for you. Clicking a button or accepting a request does not mean permission has been granted.
 
 Sonicloud Voice now uses a Developer ID signature. If an older version is already checked but the plugin still reports missing permission, follow the system prompts to authorize it again and restart Harness, then recheck.
 
@@ -86,7 +86,9 @@ Voice search uses the current mouse's recognition language and selected search e
 
 ### Screenshots
 
-Press the mouse capture button or click **Start Screenshot** at the bottom of **Sonicloud Devices**, then select a region in the separate capture UI. The capture process is bundled. The UI button also works without a connected mouse. Repeated triggers while capturing report that a capture is already in progress. Press `Esc` to leave region selection. Disabling the plugin or quitting Harness closes the capture process and pinned image windows.
+Screenshot settings appear above **Restore Defaults** in **Sonicloud Devices**. Click **Set Shortcut**, record a combination and save it. Suggested combinations are `Ctrl + Shift + S` on Windows and `⌘ ⇧ S` on macOS. No shortcut is bound by default. The setting is stored on this computer and does not change when you switch mice. Choose another combination if the system or another app already uses it; registration or save failures preserve the previous setting.
+
+Recording temporarily pauses the existing shortcut; cancelling restores it. Use **Clear** to remove the binding. While Harness is running and the plugin is enabled, press the mouse capture button or the configured global shortcut, then select a region in the separate capture UI. The shortcut works without a connected mouse and while Harness is in the background. Repeated triggers while capturing report that a capture is already in progress. Press `Esc` to leave region selection. Disabling the plugin or quitting Harness releases the shortcut registration and closes the capture process and pinned image windows.
 
 On macOS, complete [first-time permissions](#first-time-permissions-on-macos) before taking a screenshot. Cloud service integration for OCR, image translation, and Word export is outside this integration.
 

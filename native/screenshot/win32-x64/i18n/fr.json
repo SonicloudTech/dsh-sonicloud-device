@@ -1,0 +1,85 @@
+{
+  "format": "screentool-i18n/1",
+  "language": "fr",
+  "native_name": "Français",
+  "english_name": "French",
+  "strings": {
+    "FontSizePopup": {
+      "S": "P",
+      "M": "M",
+      "L": "G"
+    },
+    "OcrResultWindow": {
+      "Close": "Fermer",
+      "Retry": "Réessayer",
+      "Recognition failed": "Échec de la reconnaissance",
+      "Copy all": "Tout copier",
+      "Image text recognition": "Reconnaissance de texte dans l'image",
+      "Recognizing…": "Reconnaissance…"
+    },
+    "ScreenLabel": {
+      "Save the image": "Enregistrer l'image",
+      "Save failed": "Échec de l'enregistrement",
+      "Cannot write file:\n%1": "Impossible d'écrire le fichier :\n%1",
+      "Accessibility permission": "Autorisation d'accessibilité",
+      "\"Auto scroll\" in scroll screenshots requires the Accessibility permission (manual scrolling is not affected).\n\nOpen System Settings → Privacy & Security → Accessibility, click \"+\" to add and check screenhelper.app (path: %1; press Cmd+Shift+G in the dialog and paste the path above to locate it). It takes effect immediately after adding.\n\nOpen System Settings now?": "Le « défilement automatique » des captures défilantes nécessite l'autorisation d'accessibilité (le défilement manuel n'est pas concerné).\n\nOuvrez Réglages Système → Confidentialité et sécurité → Accessibilité, cliquez sur « + » pour ajouter et cocher screenhelper.app (chemin : %1 ; appuyez sur Cmd+Maj+G dans la boîte de dialogue et collez le chemin ci-dessus pour le localiser). Prend effet immédiatement après l'ajout.\n\nOuvrir les Réglages Système maintenant ?",
+      "Screen recording permission": "Autorisation d'enregistrement de l'écran",
+      "Scroll screenshots require the Screen Recording permission, otherwise the captured image will have a black background.\n\nOpen System Settings → Privacy & Security → Screen Recording, click \"+\" to add and check screenhelper.app (path: %1; press Cmd+Shift+G in the dialog and paste the path above to locate it). Restart screenhelper after adding for it to take effect.\n\nOpen System Settings now?": "Les captures défilantes nécessitent l'autorisation d'enregistrement de l'écran, sinon l'image capturée aura un fond noir.\n\nOuvrez Réglages Système → Confidentialité et sécurité → Enregistrement de l'écran, cliquez sur « + » pour ajouter et cocher screenhelper.app (chemin : %1 ; appuyez sur Cmd+Maj+G dans la boîte de dialogue et collez le chemin ci-dessus pour le localiser). Redémarrez screenhelper après l'ajout pour qu'il prenne effet.\n\nOuvrir les Réglages Système maintenant ?",
+      "Scroll screenshot failed": "Échec de la capture défilante"
+    },
+    "ScreenToolBar": {
+      "OCR": "OCR",
+      "Pen": "Crayon",
+      "Redo": "Rétablir",
+      "Undo": "Annuler",
+      "Zoom": "Zoom",
+      "Mosaic label": "Mosaïque",
+      "Save Ctrl+S": "Enregistrer Ctrl+S",
+      "Take a new screenshot": "Nouvelle capture",
+      "Text label": "Texte",
+      "Rect label": "Rectangle",
+      "Line label": "Ligne",
+      "Translate": "Traduire",
+      "Scroll screenshot": "Capture défilante",
+      "Arrow label": "Flèche",
+      "Select color": "Choisir la couleur",
+      "Finish edit": "Terminer la modification",
+      "Pin on desktop": "Épingler sur le bureau",
+      "Ellipse label": "Ellipse",
+      "Cancel edit": "Annuler la modification",
+      "Complete screenshot": "Terminer la capture",
+      "Exit screenshot": "Quitter la capture",
+      "Color palette": "Palette de couleurs"
+    },
+    "StickWidget": {
+      "Copy": "Copier",
+      "Edit": "Modifier",
+      "Save": "Enregistrer",
+      "Close": "Fermer",
+      "Zoom percentage:": "Pourcentage de zoom :",
+      "Save failed": "Échec de l'enregistrement",
+      "Cannot write file:\n%1": "Impossible d'écrire le fichier :\n%1",
+      "Zoom: %1%": "Zoom : %1%",
+      "Custom…": "Personnaliser…",
+      "Set zoom": "Définir le zoom",
+      "Always on top": "Toujours au premier plan"
+    }
+  },
+  "pixpin": {
+    "Hold to drag toolbar": "Maintenir pour faire glisser la barre",
+    "Drag to move": "Faire glisser pour déplacer",
+    "Change Direction": "Changer de direction",
+    "Auto Scroll Screenshot": "Capture défilante automatique",
+    "Crop": "Recadrer",
+    "Start/Stop": "Démarrer/Arrêter",
+    "Close": "Fermer",
+    "Save": "Enregistrer",
+    "Copy and close": "Copier et fermer",
+    "AI Assistant": "Assistant IA",
+    "Drag Horizontal": "Faire glisser horizontalement",
+    "Drag Vertical": "Faire glisser verticalement",
+    "Auto cropping": "Recadrage automatique",
+    "Save Image": "Enregistrer l'image",
+    "PNG Image (*.png);;JPEG Image (*.jpg *.jpeg);;BMP Image (*.bmp);;All Files (*)": "Image PNG (*.png);;Image JPEG (*.jpg *.jpeg);;Image BMP (*.bmp);;Tous les fichiers (*)"
+  }
+}

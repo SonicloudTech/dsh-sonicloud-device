@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { preferencesSchema, storedPreferencesSchema, snSchema } from './devices.mjs';
+import { shortcutBindingSchema, shortcutStateSchema } from './screenshot-shortcut.mjs';
 
 export const PACKAGE = '@sonicloud/dsh-sonicloud-device';
 const text = z.string().max(4096);
@@ -15,6 +16,7 @@ const device = z.object({
 const devices = z.object({ status: text, devices: z.array(device), recognitionLanguages: z.array(z.string()), translationReady: z.boolean() });
 const session = { sessionId: z.string() };
 const event = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('screenshotShortcut'), value: shortcutStateSchema }),
   devices.extend({ type: z.literal('devices') }),
   z.object({ type: z.literal('notice'), message: text }),
   z.object({ type: z.literal('request'), ...session, sn: z.string(), action: z.enum(['voice_input', 'translate', 'speechSearch']) }),
@@ -39,6 +41,9 @@ export const REMOTE = {
     define('catalog', [], catalog),
     define('devices', [], devices),
     define('captureScreenshot', [], z.boolean()),
+    define('screenshotShortcut', [], shortcutStateSchema),
+    define('setScreenshotShortcut', [['binding', shortcutBindingSchema.nullable()]], shortcutStateSchema),
+    define('pauseScreenshotShortcut', [['clientId', id], ['paused', z.boolean()]], shortcutStateSchema),
     define('screenshotPermissions', [['action', z.enum(['check', 'screen', 'accessibility', 'refresh'])]],
       z.object({ supported: z.boolean(), screenRecording: z.boolean(), accessibility: z.boolean(), helperApp: text }).strict()),
     define('typingPermissions', [['action', z.enum(['check', 'accessibility', 'refresh'])]],

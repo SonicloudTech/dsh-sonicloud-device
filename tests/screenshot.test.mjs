@@ -150,6 +150,25 @@ test('并发Mac解压复用完整结果，不残留临时目录', async () => {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('宿主语言随 worker 启动与切换下发，Mac 首启经环境预置', async () => {
+  const f = fixture();
+  f.service.setLocale('en');
+  assert.equal(f.launches.length, 0); // 语言不主动拉起 worker
+  await f.service.capture();
+  assert.deepEqual(f.messages.filter(m => m.command === 'locale').map(m => m.language), ['en']); // ready 后补发
+  f.service.setLocale('fr');
+  assert.deepEqual(f.messages.filter(m => m.command === 'locale').map(m => m.language), ['en', 'fr']); // 运行中热切换
+  f.service.setLocale('bad tag!');
+  assert.equal(f.messages.filter(m => m.command === 'locale').length, 2); // 非法标签忽略
+  await f.service.close();
+  const mac = fixture({ platform: 'darwin', arch: 'arm64', prepareMac: async () => ({ libraryPath: '/cache/lib.dylib', helperPath: '/cache/app/screenhelper' }) });
+  mac.service.setLocale('ja');
+  await mac.service.capture();
+  assert.equal(mac.launches[0][2].env.SCREENTOOL_LANG, 'ja'); // helper 出生语言正确（HelperConfig 读 env）
+  assert.deepEqual(mac.messages.filter(m => m.command === 'locale').map(m => m.language), ['ja']);
+  await mac.service.close();
+});
+
 test('worker退出等待在途FFI和helper断连，销毁屏障后才注销回调', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sonicloud-screenshot-worker-'));
   let service;
@@ -177,7 +196,8 @@ test('worker退出等待在途FFI和helper断连，销毁屏障后才注销回�
             if (name === 'sct_query_state') setTimeout(() => emit({ type: 'state_report', perm_screen: true, perm_a11y: true }), 2);
             if (name === 'sct_set_config') {
               const config = JSON.parse(args[1]);
-              if (config.ocr_visible !== false || config.trans_enabled !== false) throw new Error('unsupported menus visible');
+              if (config.lang) trace('set_lang:' + config.lang);
+              if ('ocr_visible' in config && (config.ocr_visible !== false || config.trans_enabled !== false)) throw new Error('unsupported menus visible');
             }
             if (name === 'sct_shutdown') {
               if (args[1] !== 'close_now') throw new Error('wrong shutdown policy');
@@ -199,12 +219,15 @@ test('worker退出等待在途FFI和helper断连，销毁屏障后才注销回�
     `);
     service = new ScreenshotService({ platform: 'win32', arch: 'x64', libraryPath: '/fake.dll', helperPath: '/helper.exe',
       exists: () => true, launch: (file, args, options) => fork(file, args, { ...options, execArgv: ['--experimental-loader', loader] }) });
+    service.setLocale('en');
     const events = []; service.on('event', event => events.push(event.type));
     assert.equal(await service.capture(), true);
     await service.close();
     const trace = (await readFile(tracePath, 'utf8')).trim().split('\n').map(JSON.parse);
     assert.ok(events.includes('connected'));
     assert.ok(trace.indexOf('sct_set_config') < trace.indexOf('sct_start_capture'));
+    // 连接建立后、首次截图前把当前语言经 set_config 下发给 helper（重连亦然）。
+    assert.ok(trace.indexOf('connected') < trace.indexOf('set_lang:en') && trace.indexOf('set_lang:en') < trace.indexOf('sct_start_capture'));
     assert.ok(trace.indexOf('connect_return') < trace.indexOf('sct_shutdown'));
     assert.ok(trace.indexOf('disconnected') < trace.indexOf('sct_destroy_wait'));
     assert.ok(trace.indexOf('destroy_complete') < trace.indexOf('unregister'));

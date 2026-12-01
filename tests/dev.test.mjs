@@ -64,6 +64,7 @@ test('development generation reloads nested Host code and only publishes Client 
     assert.match(await readFile(join(runtime, 'host.mjs'), 'utf8'), /src\/desktop\/presentation\.mjs/);
     assert.match(await readFile(join(runtime, 'host.mjs'), 'utf8'), /src\/desktop\/screenshot\.mjs/);
     assert.match(await readFile(join(second.generation, 'src/desktop/screenshot-worker.mjs'), 'utf8'), /sct_start_capture/);
+    assert.match(await readFile(join(second.generation, 'src/desktop/screenshot-shortcut-worker.mjs'), 'utf8'), /RegisterHotKey/);
   } finally { await ctx.fiber.dispose(); }
 });
 
@@ -72,7 +73,7 @@ test('failed client, Host and worker builds leave committed generation intact', 
   const good = await prepareBuild(root, runtime); await good.publish();
   const host = await readFile(join(runtime, 'host.mjs'), 'utf8');
   const client = await readFile(join(runtime, 'dist/client.js'), 'utf8');
-  for (const relative of ['src/client/index.jsx', 'src/host/index.mjs', 'src/devices/native-worker.mjs', 'src/desktop/screenshot-worker.mjs']) {
+  for (const relative of ['src/client/index.jsx', 'src/host/index.mjs', 'src/devices/native-worker.mjs', 'src/desktop/screenshot-worker.mjs', 'src/desktop/screenshot-shortcut-worker.mjs']) {
     const path = join(root, relative), original = await readFile(path, 'utf8');
     await writeFile(path, 'export const broken = ;');
     await assert.rejects(prepareBuild(root, runtime));

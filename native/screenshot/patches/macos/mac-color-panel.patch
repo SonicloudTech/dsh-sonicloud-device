@@ -1,0 +1,40 @@
+diff --git a/core/screen_tool_bar.cpp b/core/screen_tool_bar.cpp
+--- a/core/screen_tool_bar.cpp
++++ b/core/screen_tool_bar.cpp
+@@ -10,6 +10,9 @@
+ #include <QKeyEvent>
+ #include <QFrame>
+ #include <QColorDialog>
++#ifdef Q_OS_MAC
++#include "mac_native.h"
++#endif
+ #include <QDebug>
+ 
+ 
+@@ -204,7 +207,26 @@ void ScreenToolBar::initData()
+ void ScreenToolBar::initConnect()
+ {
+     QObject::connect(m_btnColor, &QPushButton::clicked, this, [=]{
++#ifdef Q_OS_MAC
++        // [MAC-COLOR-PANEL] 后台型（LSUIElement）helper 的系统面板不会前置显示，蒙层在
++        // above-dock 层时还会盖住面板。对齐保存面板（ScreenLabel::openSavePanel）：
++        // 取色期间临时把蒙层降到普通层级、切换为常规应用并激活，结束后还原。
++        // 截图会话中工具条是蒙层的子部件；贴图编辑时工具条自身是顶层窗，无需降层。
++        QWidget *overlay = this->window();
++        const int overlayLevel = overlay != this ? macGetWindowLevel(overlay) : -1;
++        if (overlayLevel > 0)
++            macSetWindowLevel(overlay, 0);
++        // 不切换应用类型：Accessory 下 NSColorPanel（进程内面板）可正常显示，
++        // 而首次 Accessory→Regular 切换会使在屏窗口被系统重新登记而藏起
++        // （2026-11-28 实测：首次取色整个蒙层连工具条一起消失）。OCR 结果窗
++        // 同为进程内窗口，也从未依赖类型切换来显示。
++        macActivateApp();
++#endif
+         QColor color = QColorDialog::getColor(m_currentColor, this, tr("Select color"));
++#ifdef Q_OS_MAC
++        if (overlayLevel > 0)
++            macSetWindowLevel(overlay, overlayLevel);
++#endif
+         if (color.isValid()) {
+             m_currentColor = color;
+             // m_btnColor->setStyleSheet(QString("background-image: url(:/color.png);background-color: %1;")

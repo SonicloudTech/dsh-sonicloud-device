@@ -14,6 +14,7 @@ const call = (fn, ...args) => {
 const callbacks = [];
 let api, handle, closing = false, closePromise, connected = false, connection, disconnected, stateRequest;
 let capabilities = new Set();
+let currentLanguage; // 宿主下发的 UI 语言；helper（重）连后应用，实际生效由 language_changed 事件回报
 let commands = Promise.resolve(), events = Promise.resolve();
 function send(message) {
   if (!process.connected) return;
@@ -55,6 +56,12 @@ function queueEvent(json) {
         const rc = await call(api.config, handle, JSON.stringify({ ocr_visible: false, trans_enabled: false }));
         if (rc !== 0) { connected = false; finishConnection(new Error(msg('error.screenshot'))); return; }
         connected = true; finishConnection();
+        // helper（含重连）每次就绪都重申当前语言：HelperConfig 不跨 helper 进程持久。
+        // 经 set_config 的 lang 键透传：随包 dylib 为原包 1.2.2（无 1.3.0 的
+        // sct_set_language 符号），厂商推荐 FFI 宿主走 set_config。宿主语言中
+        // helper 无内置 .qm 的语种（西/法/德）由交付包 helper 同目录 i18n/ 的
+        // screentool-i18n/1 JSON 补齐，helper 启动时自举装载，无需宿主下发目录。
+        if (currentLanguage) { try { await call(api.config, handle, JSON.stringify({ lang: currentLanguage })); } catch { /* 失败由 language_changed 事件如实回报 */ } }
       } else if (event.type === 'hello_ack') {
         capabilities = new Set(Array.isArray(event.capabilities) ? event.capabilities : []);
       } else if (event.type === 'state_report') {
@@ -138,6 +145,14 @@ function permissionView(state) {
 }
 const idle = state => state.capturing === false && state.pins_alive === 0 && state.pin_editing !== true;
 
+async function applyLanguage(tag) {
+  // 尽力而为：语言标签限定字母与连字符，其余静默忽略；生效与否由 language_changed 事件回报。
+  if (typeof tag !== 'string' || !/^[a-zA-Z][a-zA-Z-]{1,15}$/.test(tag)) return;
+  currentLanguage = tag;
+  if (closing || !handle || !connected) return;
+  try { await call(api.config, handle, JSON.stringify({ lang: tag })); } catch { /* helper 解析折叠/回退自己回报 */ }
+}
+
 async function stopHelper() {
   let timer;
   const stopped = new Promise(resolve => {
@@ -172,6 +187,7 @@ async function permissions(action) {
 
 process.on('message', message => {
   if (message?.command === 'close') { void close(); return; }
+  if (message?.command === 'locale') { void applyLanguage(message.language); return; }
   if (closing || !['capture', 'permissions'].includes(message?.command)) return;
   commands = commands.then(async () => {
     await initialized;

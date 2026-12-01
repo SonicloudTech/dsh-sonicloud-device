@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, copyFile, cp, lstat, mkdir, mkdtemp, open, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, lstat, mkdir, mkdtemp, open, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -12,7 +12,7 @@ const options = { qt: join(homedir(), 'Qt/Qt6.2.x/6.2.4/macos'), cmake: 'cmake' 
 const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i++) {
   if (!['--source', '--qt', '--cmake', '--sign-identity'].includes(args[i]) || !args[i + 1] || args[i + 1].startsWith('--'))
-    throw new Error('用法：node scripts/native/build-screenshot-macos.mjs --source SDK目录 [--qt Qt目录] [--cmake CMake路径] [--sign-identity Developer-ID指纹或名称]');
+    throw new Error('用法：node scripts/native/build-screenshot-macos.mjs --source SDK目录 [--qt Qt目录] [--cmake CMake路径] [--sign-identity Developer-ID指纹或名称]（SDK目录须为 patches/macos/upstream-files.json 记录的源码版本）');
   options[args[i].slice(2)] = args[++i];
 }
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('此脚本必须在 Apple 芯片 Mac 上运行');
@@ -25,8 +25,11 @@ const upstream = resolve(expand(options.source));
 const qt = resolve(expand(options.qt));
 const native = join(root, 'native/screenshot');
 const originalArchive = join(native, 'darwin-arm64/screentool-macos-1.2.2.zip');
-const patchPath = join(native, 'patches/hide-cloud-actions.patch');
-const permissionPatchPath = join(native, 'patches/mac-permissions.patch');
+// macOS 的源码基线与补丁集独立于 Windows（Windows 仍使用 1.2.2 时期的补丁和清单）。
+const macosPatches = join(native, 'patches/macos');
+const macosSource = JSON.parse(await readFile(join(macosPatches, 'upstream-files.json'), 'utf8'));
+const expectedFiles = macosSource.files;
+const macosPatchPaths = macosSource.patches.map(name => join(macosPatches, name));
 function run(file, parameters, { capture = false, env = process.env } = {}) {
   const result = spawnSync(file, parameters, { cwd: root, env, encoding: 'utf8',
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', maxBuffer: 16 * 1024 * 1024 });
@@ -49,7 +52,6 @@ if (output(join(qt, 'bin/qmake'), ['-query', 'QT_VERSION']) !== '6.2.4')
 run('/usr/bin/xcrun', ['--find', 'clang++'], { capture: true });
 run(options.cmake, ['--version'], { capture: true });
 
-const expectedFiles = JSON.parse(await readFile(join(native, 'patches/upstream-files.json'), 'utf8'));
 const sourceChecks = [];
 for (const entry of expectedFiles) {
   const bytes = await readFile(join(upstream, entry.path));
@@ -66,7 +68,7 @@ const work = await mkdtemp(join(root, 'work/screenshot-macos-'));
 const source = join(work, 'source'), build = join(work, 'build'), stage = join(work, 'stage');
 await mkdir(source); await mkdir(stage);
 console.log(`构建目录：${work}`);
-for (const name of ['CMakeLists.txt', 'helper_main.cpp', 'core', 'ipc', 'client', 'host', 'demo', 'res', 'tests', 'translations'])
+for (const name of ['CMakeLists.txt', 'helper_main.cpp', 'core', 'ipc', 'client', 'host', 'demo', 'res', 'tests'])
   await cp(join(upstream, name), join(source, name), { recursive: true });
 for (const name of ['include', 'macos'])
   await cp(join(upstream, 'pixpin', name), join(source, 'pixpin', name), { recursive: true });
@@ -75,7 +77,7 @@ for (const { path } of expectedFiles) {
   await writeFile(file, (await readFile(file, 'utf8')).replaceAll('\r\n', '\n'));
 }
 const appliedPatches = [];
-for (const file of [patchPath, permissionPatchPath]) {
+for (const file of macosPatchPaths) {
   const bytes = await readFile(file);
   const preparedPatch = join(work, basename(file));
   await writeFile(preparedPatch, bytes.toString('utf8').replaceAll('\r\n', '\n'));
@@ -146,6 +148,21 @@ for (const file of machoFiles) {
 }
 await writeFile(join(work, 'vendor-baseline.json'), JSON.stringify(Object.fromEntries(vendorBaseline), null, 2) + '\n');
 await copyFile(builtHelper, helper); await chmod(helper, 0o755);
+// [I18N-3] 宿主语言中 helper 无内置 .qm 的语种（西/法/德）由 screentool-i18n/1 JSON
+// 补齐，helper 启动自举装载（helper_main 读 MacOS/i18n）。Contents/MacOS 只能放
+// 可执行（strict 深度签名拒绝其下数据文件），故资源落 Resources/i18n 并以软链满足
+// 读取路径；均在签名前落位，纳入 CodeResources 封印。与 Windows 构建共用资源。
+{
+  const i18nSource = join(native, 'helper-i18n');
+  if (existsSync(i18nSource)) {
+    const i18nTarget = join(app, 'Contents/Resources/i18n');
+    await mkdir(i18nTarget, { recursive: true });
+    const names = (await readdir(i18nSource)).filter(name => name.endsWith('.json'));
+    for (const name of names) await copyFile(join(i18nSource, name), join(i18nTarget, name));
+    await symlink('../Resources/i18n', join(dirname(helper), 'i18n'));
+    console.log(`外部翻译目录已并入：${names.join(', ')}`);
+  }
+}
 
 function rpaths(file) {
   return [...output('/usr/bin/otool', ['-l', file]).matchAll(/cmd LC_RPATH\s+cmdsize \d+\s+path (.+?) \(offset \d+\)/g)].map(match => match[1]);
@@ -240,8 +257,9 @@ run('/usr/bin/codesign', ['--verify', '--deep', '--strict', unpackedApp]);
 
 const receipt = {
   platform: 'darwin-arm64', version: '1.2.2', source: upstream, sourceChecks,
-  originalArchiveSha256: sha256(await readFile(originalArchive)), patch: 'native/screenshot/patches/hide-cloud-actions.patch',
-  patchSha256: sha256(await readFile(patchPath)), appliedPatches, archivePath, archiveSha256: sha256(await readFile(archivePath)),
+  // 包内客户端库仍为原包的 1.2.2；helper 由上述源码版本的补丁集重建。
+  helperSource: { commit: macosSource.source.commit, tree: macosSource.source.tree, version: macosSource.source.helperVersion },
+  originalArchiveSha256: sha256(await readFile(originalArchive)), appliedPatches, archivePath, archiveSha256: sha256(await readFile(archivePath)),
   unsignedHelperSha256, helperSha256, preservedClientSha256: originalClientHash,
   bundleId, teamId, signingIdentity: identity, signingFlags: `0x${newFlags}`,
   entitlementsSha256: entitlements ? sha256(entitlements) : null, designatedRequirement: requirement,

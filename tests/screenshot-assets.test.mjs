@@ -28,8 +28,6 @@ test('截图安装资源与来源记录校验一致，发布清单覆盖全部�
         assert.equal(derived.sameDesignatedRequirement, true);
         assert.equal(derived.codesignVerified, true);
         assert.equal(derived.archiveCodesignVerified, true);
-        const patch = await readFile(new URL(derived.patch, root));
-        assert.equal(createHash('sha256').update(patch).digest('hex'), derived.patchSha256);
         for (const applied of derived.appliedPatches ?? []) {
           assert.ok(requiredFiles.includes(`native/screenshot/${applied.path}`));
           const bytes = await readFile(new URL(applied.path, root));

@@ -10,6 +10,7 @@ import { DeviceManager } from '../devices/manager.mjs';
 import { MouseSdk } from '../devices/native.mjs';
 import { DesktopPresentation } from '../desktop/presentation.mjs';
 import { ScreenshotService } from '../desktop/screenshot.mjs';
+import { ScreenshotShortcutService } from '../desktop/screenshot-shortcut.mjs';
 import { pluginConfigSchema } from '../devices/config.mjs';
 import { AiConversationBridge } from './ai-conversation.mjs';
 
@@ -30,7 +31,7 @@ export class MouseController extends TypertRemoteService {
       sdk: dependencies.sdk ?? new MouseSdk(config.native), ...dependencies, aiConversation: this.aiConversation,
       prepare: () => this.service(), recognize: request => this.recognize(request),
       translate: request => this.translate(request) });
-    this.locale = new HostLocale(locale => this.manager.desktop?.setLocale(locale));
+    this.locale = new HostLocale(locale => this.manager.setLocale(locale));
     ctx.effect(() => () => {
       this.lifetime.abort(); this.providers.clear(); return this.manager.close();
     });
@@ -40,6 +41,9 @@ export class MouseController extends TypertRemoteService {
   catalog() { return this.store.catalog(); }
   devices() { return this.manager.view(); }
   captureScreenshot() { return this.manager.captureScreenshot(); }
+  screenshotShortcut() { return this.manager.screenshotShortcutState(); }
+  setScreenshotShortcut(binding) { return this.manager.setScreenshotShortcut(binding); }
+  pauseScreenshotShortcut(clientId, paused) { return this.manager.pauseScreenshotShortcut(clientId, paused); }
   screenshotPermissions(action) { return this.manager.screenshotPermissions(action); }
   typingPermissions(action) { return this.manager.typingPermissions(action); }
   saveDevice(sn, revision, preferences) { return this.manager.save(sn, revision, preferences); }
@@ -98,7 +102,8 @@ export class MouseController extends TypertRemoteService {
 }
 export async function apply(ctx, config = {}) {
   ctx.effect(() => ctx.typert.register(TYPERT));
-  const controller = new MouseController(ctx, config, { desktop: new DesktopPresentation(), screenshot: new ScreenshotService() });
+  const controller = new MouseController(ctx, config, { desktop: new DesktopPresentation(), screenshot: new ScreenshotService(),
+    shortcut: new ScreenshotShortcutService({ credentials: ctx.credentials }) });
   attachHostLocale(ctx, controller);
   await controller.initialized;
   void controller.manager.start();

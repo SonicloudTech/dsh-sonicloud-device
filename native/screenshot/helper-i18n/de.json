@@ -1,0 +1,85 @@
+{
+  "format": "screentool-i18n/1",
+  "language": "de",
+  "native_name": "Deutsch",
+  "english_name": "German",
+  "strings": {
+    "FontSizePopup": {
+      "S": "S",
+      "M": "M",
+      "L": "L"
+    },
+    "OcrResultWindow": {
+      "Close": "Schließen",
+      "Retry": "Erneut versuchen",
+      "Recognition failed": "Erkennung fehlgeschlagen",
+      "Copy all": "Alles kopieren",
+      "Image text recognition": "Texterkennung im Bild",
+      "Recognizing…": "Erkennen…"
+    },
+    "ScreenLabel": {
+      "Save the image": "Bild speichern",
+      "Save failed": "Speichern fehlgeschlagen",
+      "Cannot write file:\n%1": "Datei kann nicht geschrieben werden:\n%1",
+      "Accessibility permission": "Berechtigung für Bedienungshilfen",
+      "\"Auto scroll\" in scroll screenshots requires the Accessibility permission (manual scrolling is not affected).\n\nOpen System Settings → Privacy & Security → Accessibility, click \"+\" to add and check screenhelper.app (path: %1; press Cmd+Shift+G in the dialog and paste the path above to locate it). It takes effect immediately after adding.\n\nOpen System Settings now?": "„Automatisches Scrollen“ bei Scroll-Screenshots erfordert die Berechtigung für Bedienungshilfen (manuelles Scrollen ist nicht betroffen).\n\nÖffnen Sie Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen, klicken Sie auf „+“, um screenhelper.app hinzuzufügen und zu aktivieren (Pfad: %1; drücken Sie im Dialog Cmd+Shift+G und fügen Sie den obigen Pfad ein, um ihn zu finden). Wirkt sofort nach dem Hinzufügen.\n\nSystemeinstellungen jetzt öffnen?",
+      "Screen recording permission": "Berechtigung für Bildschirmaufnahme",
+      "Scroll screenshots require the Screen Recording permission, otherwise the captured image will have a black background.\n\nOpen System Settings → Privacy & Security → Screen Recording, click \"+\" to add and check screenhelper.app (path: %1; press Cmd+Shift+G in the dialog and paste the path above to locate it). Restart screenhelper after adding for it to take effect.\n\nOpen System Settings now?": "Scroll-Screenshots erfordern die Berechtigung für Bildschirmaufnahme, sonst hat das aufgenommene Bild einen schwarzen Hintergrund.\n\nÖffnen Sie Systemeinstellungen → Datenschutz & Sicherheit → Bildschirmaufnahme, klicken Sie auf „+“, um screenhelper.app hinzuzufügen und zu aktivieren (Pfad: %1; drücken Sie im Dialog Cmd+Shift+G und fügen Sie den obigen Pfad ein, um ihn zu finden). Starten Sie screenhelper nach dem Hinzufügen neu, damit es wirksam wird.\n\nSystemeinstellungen jetzt öffnen?",
+      "Scroll screenshot failed": "Scroll-Screenshot fehlgeschlagen"
+    },
+    "ScreenToolBar": {
+      "OCR": "OCR",
+      "Pen": "Stift",
+      "Redo": "Wiederholen",
+      "Undo": "Rückgängig",
+      "Zoom": "Zoom",
+      "Mosaic label": "Mosaik",
+      "Save Ctrl+S": "Speichern Strg+S",
+      "Take a new screenshot": "Neuer Screenshot",
+      "Text label": "Text",
+      "Rect label": "Rechteck",
+      "Line label": "Linie",
+      "Translate": "Übersetzen",
+      "Scroll screenshot": "Scroll-Screenshot",
+      "Arrow label": "Pfeil",
+      "Select color": "Farbe wählen",
+      "Finish edit": "Bearbeitung abschließen",
+      "Pin on desktop": "Auf dem Desktop anheften",
+      "Ellipse label": "Ellipse",
+      "Cancel edit": "Bearbeitung abbrechen",
+      "Complete screenshot": "Screenshot abschließen",
+      "Exit screenshot": "Screenshot beenden",
+      "Color palette": "Farbpalette"
+    },
+    "StickWidget": {
+      "Copy": "Kopieren",
+      "Edit": "Bearbeiten",
+      "Save": "Speichern",
+      "Close": "Schließen",
+      "Zoom percentage:": "Zoom-Prozentwert:",
+      "Save failed": "Speichern fehlgeschlagen",
+      "Cannot write file:\n%1": "Datei kann nicht geschrieben werden:\n%1",
+      "Zoom: %1%": "Zoom: %1%",
+      "Custom…": "Benutzerdefiniert…",
+      "Set zoom": "Zoom festlegen",
+      "Always on top": "Immer im Vordergrund"
+    }
+  },
+  "pixpin": {
+    "Hold to drag toolbar": "Halten, um die Leiste zu ziehen",
+    "Drag to move": "Ziehen zum Verschieben",
+    "Change Direction": "Richtung wechseln",
+    "Auto Scroll Screenshot": "Automatischer Scroll-Screenshot",
+    "Crop": "Zuschneiden",
+    "Start/Stop": "Start/Stopp",
+    "Close": "Schließen",
+    "Save": "Speichern",
+    "Copy and close": "Kopieren und schließen",
+    "AI Assistant": "KI-Assistent",
+    "Drag Horizontal": "Horizontal ziehen",
+    "Drag Vertical": "Vertikal ziehen",
+    "Auto cropping": "Automatisches Zuschneiden",
+    "Save Image": "Bild speichern",
+    "PNG Image (*.png);;JPEG Image (*.jpg *.jpeg);;BMP Image (*.bmp);;All Files (*)": "PNG-Bild (*.png);;JPEG-Bild (*.jpg *.jpeg);;BMP-Bild (*.bmp);;Alle Dateien (*)"
+  }
+}
